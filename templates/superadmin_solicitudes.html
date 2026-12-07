@@ -38,7 +38,7 @@
             "solicitud_institucion, pais, institucion, solicitud_cierre_institucion, administrador_universidad, usuario",
             "SELECT",
             "Consulta las solicitudes de incorporación y cierre, uniendo los datos relacionados para mostrarlos en el panel.",
-            "SELECT s.id_solicitud, s.nombre_institucion, p.nombre AS pais,\n       s.sitio_web, s.nombre_contacto, s.cargo_contacto,\n       s.correo_contacto, s.telefono_contacto, s.motivo, s.estado,\n       s.fecha_solicitud, s.id_institucion_creada, s.notas_revision,\n       s.archivo_autorizacion IS NOT NULL AS tiene_documento\nFROM solicitud_institucion AS s\nJOIN pais AS p ON p.id_pais = s.id_pais\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;\n\nSELECT s.id_solicitud_cierre, s.id_institucion,\n       i.nombre AS nombre_institucion, p.nombre AS pais,\n       s.id_admin_solicitante, u.nombre1, u.apellido1, u.correo,\n       s.motivo, s.estado, s.fecha_solicitud,\n       s.fecha_revision, s.notas_revision, i.activa\nFROM solicitud_cierre_institucion AS s\nJOIN institucion AS i ON i.id_institucion = s.id_institucion\nJOIN pais AS p ON p.id_pais = i.id_pais\nJOIN administrador_universidad AS a ON a.id_admin = s.id_admin_solicitante\nJOIN usuario AS u ON u.id_usuario = a.id_usuario\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;"
+            "SELECT s.id_solicitud, s.nombre_institucion, p.nombre AS pais,\n       s.sitio_web, s.nombre_contacto, s.cargo_contacto,\n       s.correo_contacto, s.telefono_contacto, s.motivo, s.estado,\n       s.fecha_solicitud, s.id_institucion_creada, i.activa,\n       s.notas_revision,\n       s.archivo_autorizacion IS NOT NULL AS tiene_documento\nFROM solicitud_institucion AS s\nJOIN pais AS p ON p.id_pais = s.id_pais\nLEFT JOIN institucion AS i\n  ON i.id_institucion = s.id_institucion_creada\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;\n\nSELECT s.id_solicitud_cierre, s.id_institucion,\n       i.nombre AS nombre_institucion, p.nombre AS pais,\n       s.id_admin_solicitante, u.nombre1, u.apellido1, u.correo,\n       s.motivo, s.estado, s.fecha_solicitud,\n       s.fecha_revision, s.notas_revision, i.activa\nFROM solicitud_cierre_institucion AS s\nJOIN institucion AS i ON i.id_institucion = s.id_institucion\nJOIN pais AS p ON p.id_pais = i.id_pais\nJOIN administrador_universidad AS a ON a.id_admin = s.id_admin_solicitante\nJOIN usuario AS u ON u.id_usuario = a.id_usuario\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;"
         ) }}
     </div>
 {% endif %}
@@ -69,9 +69,11 @@
                                 {% else %}text-bg-secondary{% endif %}">
                                 {{ solicitud.estado|capitalize }}
                             </span>
-                            <span class="badge {% if solicitud.activa %}text-bg-success{% else %}text-bg-dark{% endif %}">
-                                Institución {% if solicitud.activa %}activa{% else %}inactiva{% endif %}
-                            </span>
+                            {% if solicitud.id_institucion_creada is not none %}
+                                <span class="badge {% if solicitud.activa %}text-bg-success{% else %}text-bg-dark{% endif %}">
+                                    Institución {% if solicitud.activa %}activa{% else %}inactiva{% endif %}
+                                </span>
+                            {% endif %}
                         </div>
                         <span class="small text-secondary">Solicitud #{{ solicitud.id_solicitud }} · {{ solicitud.fecha_solicitud.strftime('%d/%m/%Y %H:%M') }}</span>
                     </div>

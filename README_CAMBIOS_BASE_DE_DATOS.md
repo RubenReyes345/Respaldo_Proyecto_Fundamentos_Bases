@@ -21,14 +21,18 @@ Al crear o cambiar una interacción a un estado que representa postulación (`Po
 
 El estado `Favorito` no ejecuta estas validaciones ni reserva un cupo.
 
+Al pasar de `Favorito` a una postulación de beca, también se debe adjuntar un documento de la categoría `certificados_cartas`. La ruta comprueba que el documento pertenezca al estudiante y PostgreSQL rechaza la postulación si no quedó adjunto. La aplicación no lee ni valida automáticamente las notas del archivo: la revisión del certificado es manual por parte de la institución. Este requisito no se aplica a intercambios.
+
 ### Documentos privados de estudiantes
 
 - Los estudiantes pueden subir documentos opcionales al registrarse y administrar su biblioteca desde **Mi panel**, organizada en documentos personales/académicos, certificados/cartas y currículum/otros.
+- Aunque la carga de documentos a la biblioteca es opcional, el certificado de notas de **Certificados y cartas** es obligatorio al postular a una beca. Se selecciona desde la biblioteca en el detalle de la oportunidad y se comparte solo con la institución responsable de esa beca.
 - Se aceptan PDF, JPG/JPEG y PNG. El máximo es 10 MB por archivo y 50 MB combinados por estudiante; no hay límite adicional de cantidad.
 - Los archivos se guardan bajo `instance/private/student_documents/`, no dentro de `static/`. La aplicación verifica la extensión y la firma del contenido.
 - Un archivo no se comparte automáticamente. Al postularse, el estudiante elige los documentos que adjunta; el panel institucional solo permite descargarlos para postulaciones de oportunidades publicadas por ese administrador.
 - La relación entre documento, estudiante e interacción se protege con claves foráneas compuestas, para impedir que se adjunte el documento de otro estudiante.
 - Para actualizar una base existente, ejecuta `Migracion_documentos_estudiante.sql` después de que existan `estudiante` e `interaccion`. Las bases nuevas reciben el esquema desde `Script.sql`.
+- Después, ejecuta `Migracion_certificado_notas_postulacion.sql` para instalar la regla de certificado obligatorio en esa base.
 
 ### Reserva y devolución de cupos
 
@@ -90,7 +94,7 @@ Los nombres de estado se guardan tal como aparecen en el catálogo, por lo que l
 1. Al crear una beca o intercambio, inserten la fila en `oportunidad` y su detalle correspondiente en `beca` o `intercambio` dentro de la misma transacción. No dejen una oportunidad sin detalle.
 2. Al postular, inserten o actualicen la fila de `interaccion`; no actualicen `cupos_disponibles` directamente.
 3. La restricción única de `interaccion` permite una sola fila por pareja estudiante/oportunidad. Para cambiar entre `Favorito`, `Postulado` u otro estado, actualicen esa fila en vez de insertar otra.
-4. Manejen los rechazos de PostgreSQL en las operaciones de postulación: pueden deberse a índice insuficiente, universidad de origen no elegible, tipo no postulable o falta de cupos.
+4. Manejen los rechazos de PostgreSQL en las operaciones de postulación: pueden deberse a índice insuficiente, universidad de origen no elegible, tipo no postulable, falta de cupos o certificado ausente en una beca.
 5. Las vistas `vw_becas_disponibles` y `vw_intercambios_disponibles` se crean en `Script.sql`; debe existir el esquema actualizado antes de usar las rutas correspondientes.
 
 ## Cómo aplicar los cambios
@@ -99,4 +103,4 @@ Para una instalación nueva, creen una base vacía y ejecuten `Script.sql`, segu
 
 Si `Script.sql` ya se ejecutó en una base vacía pero `Datos_becas.sql` falló con el error de `id_estado` indicado arriba, ejecuten `Migracion_validar_detalle_oportunidad.sql` en esa base y repitan `Datos_becas.sql`. No vuelvan a ejecutar `Script.sql`: elimina y recrea las tablas.
 
-Para actualizar una base existente, primero revisen si hay más de un administrador activo por institución y desactiven los duplicados que correspondan. Luego ejecuten `Migracion_seguridad_multimedia.sql` y `python actualizar_tamanos_multimedia.py` para contar archivos existentes en `static/uploads/`. La migración preserva los administradores actuales como cuentas heredadas, mediante invitaciones ya consumidas, y crea `vw_intercambios_disponibles` para la ruta pública de intercambios. Después ejecuten `Migracion_solicitudes_institucion.sql`, `Migracion_cierre_instituciones.sql` y `Migracion_recuperacion_contrasena.sql`, en ese orden, y creen al menos una cuenta de superadministrador con `python crear_superadmin.py --correo <correo>`. Para habilitar la biblioteca de documentos en esa base, ejecuten también `Migracion_documentos_estudiante.sql`.
+Para actualizar una base existente, primero revisen si hay más de un administrador activo por institución y desactiven los duplicados que correspondan. Luego ejecuten `Migracion_seguridad_multimedia.sql` y `python actualizar_tamanos_multimedia.py` para contar archivos existentes en `static/uploads/`. La migración preserva los administradores actuales como cuentas heredadas, mediante invitaciones ya consumidas, y crea `vw_intercambios_disponibles` para la ruta pública de intercambios. Después ejecuten `Migracion_solicitudes_institucion.sql`, `Migracion_cierre_instituciones.sql` y `Migracion_recuperacion_contrasena.sql`, en ese orden, y creen al menos una cuenta de superadministrador con `python crear_superadmin.py --correo <correo>`. Para habilitar documentos en esa base, ejecuten `Migracion_documentos_estudiante.sql` y luego `Migracion_certificado_notas_postulacion.sql`.

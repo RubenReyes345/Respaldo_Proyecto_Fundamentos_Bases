@@ -27,6 +27,7 @@ Las cuentas heredadas por la migración conservan sus contraseñas y quedan asoc
 - Las instituciones de Honduras solo pueden publicar intercambios, con destino fuera del país; las instituciones de otros países publican becas.
 - Al revisar postulaciones, las rutas actualizan el estado y PostgreSQL se encarga de validar requisitos y reservar/devolver cupos.
 - En cada postulación, el administrador puede descargar únicamente los documentos que el estudiante seleccionó para esa oportunidad. Los documentos no adjuntados permanecen privados en la biblioteca del estudiante.
+- Las postulaciones a becas incluyen obligatoriamente un certificado de notas seleccionado por el estudiante. La institución debe revisar el documento manualmente; la aplicación no compara por sí sola el contenido con el índice académico del perfil.
 - No se debe actualizar `cupos_disponibles` desde el código de postulaciones.
 
 ## Solicitudes de nuevas instituciones
@@ -57,7 +58,7 @@ Las cuentas heredadas por la migración conservan sus contraseñas y quedan asoc
 
 ## Documentos de postulaciones
 
-Los documentos del estudiante son archivos privados, separados de la multimedia pública de las oportunidades. Se aceptan PDF, JPG/JPEG y PNG; cada archivo puede medir hasta 10 MB y la biblioteca de cada estudiante tiene una cuota total de 50 MB, sin límite adicional de cantidad. El administrador solo obtiene acceso a los archivos que el estudiante adjunta expresamente a una postulación de una oportunidad que administra.
+Los documentos del estudiante son archivos privados, separados de la multimedia pública de las oportunidades. Se aceptan PDF, JPG/JPEG y PNG; cada archivo puede medir hasta 10 MB y la biblioteca de cada estudiante tiene una cuota total de 50 MB, sin límite adicional de cantidad. Para una beca, el estudiante debe seleccionar un certificado guardado en **Certificados y cartas**. El administrador solo obtiene acceso a los archivos que el estudiante adjunta expresamente a una postulación de una oportunidad que administra.
 
 ## Configuración
 
@@ -67,4 +68,4 @@ La recuperación de contraseña está disponible para estudiantes, administrador
 
 Para crear un esquema nuevo, ejecuta `Script.sql` y después `Datos_becas.sql`. Para una base existente, ejecuta las migraciones [Migracion_seguridad_multimedia.sql](./Migracion_seguridad_multimedia.sql), [Migracion_solicitudes_institucion.sql](./Migracion_solicitudes_institucion.sql), [Migracion_cierre_instituciones.sql](./Migracion_cierre_instituciones.sql) y [Migracion_recuperacion_contrasena.sql](./Migracion_recuperacion_contrasena.sql), siguiendo [README_CAMBIOS_BASE_DE_DATOS.md](./README_CAMBIOS_BASE_DE_DATOS.md). No ejecutes el script destructivo de reinicio en una base con datos que deban conservarse.
 
-Para usar la biblioteca de documentos en una base existente, aplica también `Migracion_documentos_estudiante.sql`.
+Para usar la biblioteca de documentos en una base existente, aplica `Migracion_documentos_estudiante.sql` y después `Migracion_certificado_notas_postulacion.sql`.

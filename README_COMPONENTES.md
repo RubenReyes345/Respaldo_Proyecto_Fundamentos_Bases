@@ -89,7 +89,7 @@ La herramienta solicita una contraseña de 12 a 128 caracteres sin mostrarla ni 
 
 Finalmente, aplica [`Migracion_cierre_instituciones.sql`](./Migracion_cierre_instituciones.sql) y [`Migracion_recuperacion_contrasena.sql`](./Migracion_recuperacion_contrasena.sql), en ese orden, para habilitar el cierre institucional y la recuperación segura de contraseñas.
 
-Para habilitar los documentos privados de estudiantes en una base existente, ejecuta [`Migracion_documentos_estudiante.sql`](./Migracion_documentos_estudiante.sql) después de que existan las tablas `estudiante` e `interaccion`. El esquema de una base nueva ya incluye estas tablas de documentos.
+Para habilitar los documentos privados de estudiantes en una base existente, ejecuta [`Migracion_documentos_estudiante.sql`](./Migracion_documentos_estudiante.sql) después de que existan las tablas `estudiante` e `interaccion`, y luego [`Migracion_certificado_notas_postulacion.sql`](./Migracion_certificado_notas_postulacion.sql) para exigir un certificado al postular a becas. El esquema de una base nueva ya incluye ambas reglas en `Script.sql`.
 
 Para emitir una invitación administrativa desde una consola autorizada:
 

@@ -134,11 +134,14 @@ def _load_requests():
                 s.estado,
                 s.fecha_solicitud,
                 s.id_institucion_creada,
+                i.activa,
                 s.notas_revision,
                 s.archivo_autorizacion IS NOT NULL AS tiene_documento
             FROM solicitud_institucion AS s
             JOIN pais AS p
               ON p.id_pais = s.id_pais
+            LEFT JOIN institucion AS i
+              ON i.id_institucion = s.id_institucion_creada
             ORDER BY
                 CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,
                 s.fecha_solicitud DESC

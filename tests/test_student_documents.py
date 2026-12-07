@@ -3,7 +3,7 @@ import unittest
 from contextlib import contextmanager
 from io import BytesIO
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from flask import Flask
 from werkzeug.datastructures import FileStorage
@@ -179,8 +179,15 @@ class StudentDocumentAccessTests(unittest.TestCase):
                 self.query = query
                 if "SELECT id_estado, nombre" in query:
                     self.result = {"id_estado": 2, "nombre": "Postulado"}
-                elif "SELECT id_documento" in query:
-                    self.result = [{"id_documento": 9}]
+                elif "SELECT tipo.nombre AS tipo_oportunidad" in query:
+                    self.result = {"tipo_oportunidad": "Beca"}
+                elif "SELECT id_documento, categoria" in query:
+                    self.result = [
+                        {
+                            "id_documento": 9,
+                            "categoria": "certificados_cartas",
+                        }
+                    ]
                 elif "RETURNING id_interaccion" in query:
                     self.result = {"id_interaccion": 12}
 
@@ -209,7 +216,7 @@ class StudentDocumentAccessTests(unittest.TestCase):
                 data={
                     "id_oportunidad": "3",
                     "estado": "Postulado",
-                    "documento_ids": ["9"],
+                    "certificado_notas_id": "9",
                 },
             )
 
@@ -225,7 +232,9 @@ class StudentDocumentAccessTests(unittest.TestCase):
                 self.queries.append(query)
                 if "SELECT id_estado, nombre" in query:
                     self.result = {"id_estado": 2, "nombre": "Postulado"}
-                elif "SELECT id_documento" in query:
+                elif "SELECT tipo.nombre AS tipo_oportunidad" in query:
+                    self.result = {"tipo_oportunidad": "Beca"}
+                elif "SELECT id_documento, categoria" in query:
                     self.result = []
 
             def fetchone(self):
@@ -250,13 +259,96 @@ class StudentDocumentAccessTests(unittest.TestCase):
                 data={
                     "id_oportunidad": "3",
                     "estado": "Postulado",
-                    "documento_ids": ["999"],
+                    "certificado_notas_id": "999",
                 },
             )
 
         self.assertEqual(response.status_code, 302)
         self.assertFalse(
             any("INSERT INTO interaccion (" in query for query in fake_cursor.queries)
+        )
+
+    def test_scholarship_application_requires_a_selected_grade_certificate(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [
+            {"id_estado": 2, "nombre": "Postulado"},
+            {"tipo_oportunidad": "Beca"},
+        ]
+
+        @contextmanager
+        def fake_database_cursor():
+            yield cursor
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["id_estudiante"] = 42
+        with patch("routes_estudiante._database_cursor", fake_database_cursor):
+            response = self.client.post(
+                "/interaccion",
+                data={"id_oportunidad": "3", "estado": "Postulado"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        executed_queries = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertFalse(
+            any("INSERT INTO interaccion (" in query for query in executed_queries)
+        )
+
+    def test_scholarship_application_rejects_a_non_certificate_document(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [
+            {"id_estado": 2, "nombre": "Postulado"},
+            {"tipo_oportunidad": "Beca"},
+        ]
+        cursor.fetchall.return_value = [
+            {"id_documento": 9, "categoria": "personales_academicos"}
+        ]
+
+        @contextmanager
+        def fake_database_cursor():
+            yield cursor
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["id_estudiante"] = 42
+        with patch("routes_estudiante._database_cursor", fake_database_cursor):
+            response = self.client.post(
+                "/interaccion",
+                data={
+                    "id_oportunidad": "3",
+                    "estado": "Postulado",
+                    "certificado_notas_id": "9",
+                },
+            )
+
+        self.assertEqual(response.status_code, 302)
+        executed_queries = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertFalse(
+            any("INSERT INTO interaccion (" in query for query in executed_queries)
+        )
+
+    def test_exchange_application_does_not_require_a_grade_certificate(self):
+        cursor = MagicMock()
+        cursor.fetchone.side_effect = [
+            {"id_estado": 2, "nombre": "Postulado"},
+            {"tipo_oportunidad": "Intercambio"},
+            {"id_interaccion": 12},
+        ]
+
+        @contextmanager
+        def fake_database_cursor():
+            yield cursor
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["id_estudiante"] = 42
+        with patch("routes_estudiante._database_cursor", fake_database_cursor):
+            response = self.client.post(
+                "/interaccion",
+                data={"id_oportunidad": "3", "estado": "Postulado"},
+            )
+
+        self.assertEqual(response.status_code, 302)
+        executed_queries = [call.args[0] for call in cursor.execute.call_args_list]
+        self.assertTrue(
+            any("INSERT INTO interaccion (" in query for query in executed_queries)
         )
 
     def test_institution_can_only_fetch_documents_attached_to_its_opportunity(self):

@@ -461,6 +461,7 @@ def registrar_interaccion():
         return redirect(destino)
 
     selected_document_ids = []
+    certificate_document_id = None
     if estado_nombre.lower() == "postulado":
         try:
             selected_document_ids = [
@@ -470,6 +471,11 @@ def registrar_interaccion():
                 raise ValueError
             if len(selected_document_ids) != len(set(selected_document_ids)):
                 raise ValueError
+            certificate_value = request.form.get("certificado_notas_id", "").strip()
+            if certificate_value:
+                certificate_document_id = int(certificate_value)
+                if certificate_document_id <= 0:
+                    raise ValueError
         except ValueError:
             flash("La selección de documentos no es válida.", "warning")
             return redirect(destino)
@@ -492,10 +498,40 @@ def registrar_interaccion():
                 )
                 return redirect(destino)
 
+            cursor.execute(
+                """
+                SELECT tipo.nombre AS tipo_oportunidad
+                FROM oportunidad AS o
+                JOIN tipo_oportunidad AS tipo
+                  ON tipo.id_tipo_oportunidad = o.id_tipo_oportunidad
+                WHERE o.id_oportunidad = %s
+                """,
+                (id_oportunidad,),
+            )
+            opportunity_row = cursor.fetchone()
+            if opportunity_row is None:
+                flash("La oportunidad seleccionada ya no está disponible.", "warning")
+                return redirect(destino)
+
+            is_scholarship = opportunity_row["tipo_oportunidad"].lower() == "beca"
+            if is_scholarship and certificate_document_id is None:
+                flash(
+                    "Para postularte a una beca debes seleccionar un certificado "
+                    "de notas de la categoría «Certificados y cartas».",
+                    "warning",
+                )
+                return redirect(destino)
+
+            if (
+                certificate_document_id is not None
+                and certificate_document_id not in selected_document_ids
+            ):
+                selected_document_ids.append(certificate_document_id)
+
             if selected_document_ids:
                 cursor.execute(
                     """
-                    SELECT id_documento
+                    SELECT id_documento, categoria
                     FROM documento_estudiante
                     WHERE id_estudiante = %s
                       AND id_documento = ANY(%s)
@@ -503,12 +539,22 @@ def registrar_interaccion():
                     """,
                     (id_estudiante, selected_document_ids),
                 )
-                owned_document_ids = {
-                    row["id_documento"] for row in cursor.fetchall()
+                documents_by_id = {
+                    row["id_documento"]: row for row in cursor.fetchall()
                 }
+                owned_document_ids = set(documents_by_id)
                 if owned_document_ids != set(selected_document_ids):
                     flash(
                         "Solo puedes adjuntar documentos guardados en tu perfil.",
+                        "warning",
+                    )
+                    return redirect(destino)
+                if is_scholarship and documents_by_id[
+                    certificate_document_id
+                ]["categoria"] != "certificados_cartas":
+                    flash(
+                        "Selecciona un documento de la categoría "
+                        "«Certificados y cartas» como certificado de notas.",
                         "warning",
                     )
                     return redirect(destino)

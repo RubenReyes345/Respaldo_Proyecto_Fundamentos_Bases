@@ -102,7 +102,7 @@ python -m unittest discover -s tests
 2. Inicia sesión para abrir **Mi panel**.
 3. Explora las oportunidades y usa las acciones de favorito o postulación disponibles.
 4. Puedes subir documentos opcionales al registrarte o después, desde la pestaña **Mis documentos** del panel. Organízalos en documentos personales/académicos, certificados/cartas o currículum/otros. Se aceptan PDF, JPG/JPEG y PNG; el máximo es 10 MB por archivo y 50 MB en total por estudiante.
-5. Al postularte desde el detalle de una oportunidad, puedes seleccionar los archivos de tu biblioteca que quieres compartir. Solo esos documentos estarán disponibles para el administrador responsable de esa convocatoria. Los archivos que no selecciones siguen privados.
+5. Para postularte a una beca, primero sube tu certificado de notas en **Mi panel → Mis documentos → Certificados y cartas**. Luego selecciónalo como obligatorio en el detalle de la beca. Puedes seleccionar otros documentos opcionales; solo los que adjuntes estarán disponibles para la institución responsable y los demás seguirán privados. Los intercambios no requieren este certificado.
 6. PostgreSQL valida los requisitos académicos, la universidad de origen y los cupos al postular; no se deben modificar los cupos manualmente.
 7. Si olvidas tu contraseña, solicita recuperación desde el acceso. El enlace se envía al correo de la cuenta cuando SMTP está configurado; no se envía al correo del administrador del sistema.
 
@@ -129,4 +129,5 @@ python -m unittest discover -s tests
 - No subas `.env`, contraseñas, códigos de invitación ni documentos privados al repositorio.
 - No ejecutes scripts SQL de reinicio o migraciones sin confirmar primero el estado de la base y respaldar los datos.
 - Para habilitar la biblioteca de documentos en una base que ya existe, aplica `Migracion_documentos_estudiante.sql` una sola vez.
+- Después, aplica `Migracion_certificado_notas_postulacion.sql` para exigir certificados en las nuevas postulaciones a becas.
 - Si una pantalla muestra un error de base de datos, revisa que PostgreSQL esté activo, que las variables de conexión apunten a la base correcta y que el esquema y los datos estén instalados.

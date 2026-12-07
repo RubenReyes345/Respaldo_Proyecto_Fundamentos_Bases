@@ -160,13 +160,49 @@
                             <input type="hidden" name="id_oportunidad" value="{{ oportunidad.id_oportunidad }}">
                             <input type="hidden" name="estado" value="Postulado">
                             <input type="hidden" name="next" value="{{ url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad) }}">
-                            {% if documentos_estudiante %}
+                            {% set certificados_notas = documentos_estudiante
+                                | selectattr('categoria', 'equalto', 'certificados_cartas') | list %}
+                            {% if oportunidad.tipo_oportunidad == 'Beca' %}
+                                <div class="mb-3">
+                                    <label class="form-label fw-semibold" for="certificado_notas_id">
+                                        Certificado de notas <span class="text-danger">(obligatorio)</span>
+                                    </label>
+                                    {% if certificados_notas %}
+                                        <select class="form-select" id="certificado_notas_id"
+                                                name="certificado_notas_id" required>
+                                            <option value="">Selecciona el certificado que compartirás...</option>
+                                            {% for documento in certificados_notas %}
+                                                <option value="{{ documento.id_documento }}"
+                                                    {% if documento.id_documento in documentos_adjuntos %}selected{% endif %}>
+                                                    {{ documento.nombre_original }}
+                                                </option>
+                                            {% endfor %}
+                                        </select>
+                                        <div class="form-text">
+                                            La institución recibirá este documento junto con tu postulación para verificar tus notas.
+                                        </div>
+                                    {% else %}
+                                        <div class="alert alert-warning mb-2">
+                                            Para postularte a una beca, primero sube tu certificado en
+                                            <strong>Mi panel → Mis documentos → Certificados y cartas</strong>.
+                                            <a href="{{ url_for('estudiante.mi_panel') }}">Ir a Mi panel</a>
+                                        </div>
+                                    {% endif %}
+                                </div>
+                            {% endif %}
+                            {% set documentos_adicionales = documentos_estudiante %}
+                            {% if oportunidad.tipo_oportunidad == 'Beca' %}
+                                {% set documentos_adicionales = documentos_estudiante
+                                    | rejectattr('categoria', 'equalto', 'certificados_cartas') | list %}
+                            {% endif %}
+                            {% if documentos_adicionales %}
                                 <details class="mb-2 w-100">
-                                    <summary class="small fw-semibold">Adjuntar documentos (opcional)</summary>
+                                    <summary class="small fw-semibold">Adjuntar otros documentos (opcional)</summary>
                                     <p class="form-text mt-2 mb-2">
                                         La institución verá únicamente los documentos seleccionados para esta postulación.
                                     </p>
                                     {% for categoria, etiqueta in documento_categorias.items() %}
+                                        {% if oportunidad.tipo_oportunidad != 'Beca' or categoria != 'certificados_cartas' %}
                                         {% set documentos_categoria = documentos_estudiante
                                             | selectattr('categoria', 'equalto', categoria) | list %}
                                         {% if documentos_categoria %}
@@ -186,15 +222,19 @@
                                                 {% endfor %}
                                             </fieldset>
                                         {% endif %}
+                                        {% endif %}
                                     {% endfor %}
                                 </details>
-                            {% else %}
+                            {% elif oportunidad.tipo_oportunidad != 'Beca' %}
                                 <p class="form-text mb-1">
                                     Puedes agregar documentos desde <a href="{{ url_for('estudiante.mi_panel') }}">Mi panel</a>
                                     y seleccionarlos aquí.
                                 </p>
                             {% endif %}
-                            <button class="btn btn-success" type="submit">Postularme</button>
+                            <button class="btn btn-success" type="submit"
+                                {% if oportunidad.tipo_oportunidad == 'Beca' and not certificados_notas %}disabled{% endif %}>
+                                Postularme
+                            </button>
                         </form>
                     {% else %}
                         <p class="form-text mb-0">

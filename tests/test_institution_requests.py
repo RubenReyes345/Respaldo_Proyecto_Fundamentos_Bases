@@ -1,13 +1,15 @@
 import re
 import unittest
 from contextlib import contextmanager
+from datetime import datetime
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from app import create_app
 from crear_superadmin import crear_superadministrador
+from routes_superadmin import _load_requests
 
 
 class InstitutionRequestTests(unittest.TestCase):
@@ -185,6 +187,76 @@ class InstitutionRequestTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"Acceso de sistema", response.data)
         self.assertIn(b"Solicitar registro de instituci", response.data)
+
+    def test_institution_request_query_loads_active_status_from_created_institution(self):
+        cursor = MagicMock()
+
+        @contextmanager
+        def fake_database_cursor():
+            yield cursor
+
+        with patch("routes_superadmin._database_cursor", fake_database_cursor):
+            _load_requests()
+
+        query = cursor.execute.call_args.args[0].lower()
+        self.assertIn("i.activa", query)
+        self.assertIn("left join institucion", query)
+        self.assertIn("i.id_institucion = s.id_institucion_creada", query)
+
+    def test_institution_status_badge_only_appears_when_an_institution_exists(self):
+        requests = [
+            {
+                "id_solicitud": 41,
+                "nombre_institucion": "Universidad activa de prueba",
+                "pais": "Argentina",
+                "sitio_web": "https://activa.example",
+                "nombre_contacto": "Contacto",
+                "cargo_contacto": "Representante",
+                "correo_contacto": "activa@example.invalid",
+                "telefono_contacto": None,
+                "motivo": "Solicitud aprobada.",
+                "estado": "aprobada",
+                "fecha_solicitud": datetime(2026, 12, 1, 10, 0),
+                "id_institucion_creada": 27,
+                "activa": True,
+                "notas_revision": None,
+                "tiene_documento": False,
+            },
+            {
+                "id_solicitud": 42,
+                "nombre_institucion": "Universidad pendiente de prueba",
+                "pais": "Brasil",
+                "sitio_web": "https://pendiente.example",
+                "nombre_contacto": "Contacto",
+                "cargo_contacto": "Representante",
+                "correo_contacto": "pendiente@example.invalid",
+                "telefono_contacto": None,
+                "motivo": "Solicitud pendiente.",
+                "estado": "pendiente",
+                "fecha_solicitud": datetime(2026, 12, 2, 10, 0),
+                "id_institucion_creada": None,
+                "activa": None,
+                "notas_revision": None,
+                "tiene_documento": False,
+            },
+        ]
+        superadmin = {"id_superadmin": 3, "correo": "reviewer@example.invalid"}
+
+        with patch(
+            "routes_superadmin._superadmin_actual",
+            return_value=superadmin,
+        ), patch(
+            "routes_superadmin._load_requests",
+            return_value=requests,
+        ), patch(
+            "routes_superadmin._load_closure_requests",
+            return_value=[],
+        ):
+            response = self.client.get("/superadmin/solicitudes")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data.count(b"Instituci\xc3\xb3n activa"), 1)
+        self.assertNotIn(b"Instituci\xc3\xb3n inactiva", response.data)
 
     def test_superadmin_creation_rejects_short_password_before_database_access(self):
         with patch("crear_superadmin.get_connection") as get_connection:
