@@ -101,8 +101,10 @@ python -m unittest discover -s tests
 1. Entra por **Soy estudiante**, completa el registro y confirma la verificación Turnstile.
 2. Inicia sesión para abrir **Mi panel**.
 3. Explora las oportunidades y usa las acciones de favorito o postulación disponibles.
-4. PostgreSQL valida los requisitos académicos, la universidad de origen y los cupos al postular; no se deben modificar los cupos manualmente.
-5. Si olvidas tu contraseña, solicita recuperación desde el acceso. El enlace se envía al correo de la cuenta cuando SMTP está configurado; no se envía al correo del administrador del sistema.
+4. Puedes subir documentos opcionales al registrarte o después, desde la pestaña **Mis documentos** del panel. Organízalos en documentos personales/académicos, certificados/cartas o currículum/otros. Se aceptan PDF, JPG/JPEG y PNG; el máximo es 10 MB por archivo y 50 MB en total por estudiante.
+5. Al postularte desde el detalle de una oportunidad, puedes seleccionar los archivos de tu biblioteca que quieres compartir. Solo esos documentos estarán disponibles para el administrador responsable de esa convocatoria. Los archivos que no selecciones siguen privados.
+6. PostgreSQL valida los requisitos académicos, la universidad de origen y los cupos al postular; no se deben modificar los cupos manualmente.
+7. Si olvidas tu contraseña, solicita recuperación desde el acceso. El enlace se envía al correo de la cuenta cuando SMTP está configurado; no se envía al correo del administrador del sistema.
 
 ### Administradores de instituciones
 
@@ -122,7 +124,9 @@ python -m unittest discover -s tests
 ## 7. Archivos y buenas prácticas
 
 - Los archivos de imagen/PDF y enlaces de video se administran desde el panel institucional; se aplican límites de tamaño y cantidad.
+- Los documentos personales de estudiantes se guardan de forma privada y solo se consultan desde una postulación autorizada; no los copies a carpetas públicas ni compartas sus enlaces.
 - Los documentos de solicitudes institucionales son privados y no deben copiarse a carpetas públicas.
 - No subas `.env`, contraseñas, códigos de invitación ni documentos privados al repositorio.
 - No ejecutes scripts SQL de reinicio o migraciones sin confirmar primero el estado de la base y respaldar los datos.
+- Para habilitar la biblioteca de documentos en una base que ya existe, aplica `Migracion_documentos_estudiante.sql` una sola vez.
 - Si una pantalla muestra un error de base de datos, revisa que PostgreSQL esté activo, que las variables de conexión apunten a la base correcta y que el esquema y los datos estén instalados.

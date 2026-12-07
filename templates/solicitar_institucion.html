@@ -52,14 +52,46 @@
                         {% endfor %}
                     </div>
                     <div class="col-12 col-md-6">
-                        <label class="form-label" for="nombre_contacto">Nombre del representante *</label>
-                        <input class="form-control {% if errores_por_campo.get('nombre_contacto') %}is-invalid{% endif %}"
-                               id="nombre_contacto" name="nombre_contacto"
-                               maxlength="100" value="{{ form_data.get('nombre_contacto', '') }}" required>
-                        {% for error in errores_por_campo.get('nombre_contacto', []) %}
+                        <label class="form-label" for="nombre1">Primer nombre del representante *</label>
+                        <input class="form-control {% if errores_por_campo.get('nombre1') %}is-invalid{% endif %}"
+                               id="nombre1" name="nombre1" maxlength="50"
+                               value="{{ form_data.get('nombre1', '') }}" required>
+                        {% for error in errores_por_campo.get('nombre1', []) %}
                             <div class="invalid-feedback d-block">{{ error }}</div>
                         {% endfor %}
                     </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" for="nombre2">Segundo nombre</label>
+                        <input class="form-control {% if errores_por_campo.get('nombre2') %}is-invalid{% endif %}"
+                               id="nombre2" name="nombre2" maxlength="50"
+                               value="{{ form_data.get('nombre2', '') }}">
+                        {% for error in errores_por_campo.get('nombre2', []) %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" for="apellido1">Primer apellido del representante *</label>
+                        <input class="form-control {% if errores_por_campo.get('apellido1') %}is-invalid{% endif %}"
+                               id="apellido1" name="apellido1" maxlength="50"
+                               value="{{ form_data.get('apellido1', '') }}" required>
+                        {% for error in errores_por_campo.get('apellido1', []) %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <label class="form-label" for="apellido2">Segundo apellido</label>
+                        <input class="form-control {% if errores_por_campo.get('apellido2') %}is-invalid{% endif %}"
+                               id="apellido2" name="apellido2" maxlength="50"
+                               value="{{ form_data.get('apellido2', '') }}">
+                        {% for error in errores_por_campo.get('apellido2', []) %}
+                            <div class="invalid-feedback d-block">{{ error }}</div>
+                        {% endfor %}
+                    </div>
+                    {% for error in errores_por_campo.get('nombre_contacto', []) %}
+                        <div class="col-12">
+                            <div class="text-danger small">{{ error }}</div>
+                        </div>
+                    {% endfor %}
                     <div class="col-12 col-md-6">
                         <label class="form-label" for="cargo_contacto">Cargo institucional *</label>
                         <input class="form-control {% if errores_por_campo.get('cargo_contacto') %}is-invalid{% endif %}"

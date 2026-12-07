@@ -3,11 +3,32 @@ from decimal import Decimal, InvalidOperation
 from werkzeug.security import (generate_password_hash, check_password_hash)
 
 import psycopg2
-from flask import Blueprint, current_app, flash, redirect, render_template, request, session, url_for
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    make_response,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
 from psycopg2.extras import RealDictCursor
-
 from auth_security import validate_password, verify_turnstile
 from db import get_connection
+from student_documents import (
+    DOCUMENT_CATEGORIES,
+    DOCUMENT_MIME_TYPES,
+    DOCUMENT_UPLOAD_FIELDS,
+    MAX_STUDENT_DOCUMENT_BYTES,
+    delete_student_document_files,
+    prepare_student_documents,
+    private_document_path,
+    store_student_documents,
+)
+from sql_demo import clear_session_preserving_demo
 
 
 estudiante_bp = Blueprint("estudiante", __name__)
@@ -181,6 +202,18 @@ def registro():
         ):
             errores.append("No se pudo verificar el CAPTCHA. Completa el desafío e inténtalo de nuevo.")
 
+        prepared_documents = []
+        if not errores:
+            uploads = [
+                (category, upload)
+                for category, field_name in DOCUMENT_UPLOAD_FIELDS
+                for upload in request.files.getlist(field_name)
+            ]
+            try:
+                prepared_documents = prepare_student_documents(uploads)
+            except ValueError as exc:
+                errores.append(str(exc))
+
         try:
             id_universidad = int(universidad_raw)
             id_carrera = int(carrera_raw)
@@ -201,6 +234,7 @@ def registro():
             for mensaje in errores:
                 flash(mensaje, "warning")
         else:
+            stored_filenames = []
             try:
                 with _database_cursor() as cursor:
                     password_hash = generate_password_hash(password)
@@ -231,9 +265,34 @@ def registro():
                         (id_usuario,),
                     )
                     estudiante_row = cursor.fetchone()
+                    if estudiante_row is None:
+                        raise RuntimeError(
+                            "No se pudo recuperar el perfil recién creado."
+                        )
+
+                    stored_filenames = store_student_documents(prepared_documents)
+                    cursor.executemany(
+                        """
+                        INSERT INTO documento_estudiante (
+                            id_estudiante, categoria, nombre_original,
+                            nombre_archivo, tamano_bytes
+                        )
+                        VALUES (%s, %s, %s, %s, %s)
+                        """,
+                        [
+                            (
+                                estudiante_row["id_estudiante"],
+                                document["categoria"],
+                                document["nombre_original"],
+                                document["nombre_archivo"],
+                                document["tamano_bytes"],
+                            )
+                            for document in prepared_documents
+                        ],
+                    )
 
                 if estudiante_row is not None:
-                    session.clear()
+                    clear_session_preserving_demo()
                     session["id_estudiante"] = estudiante_row["id_estudiante"]
 
                 flash(
@@ -243,6 +302,7 @@ def registro():
                 return redirect(url_for("estudiante.mi_panel"))
 
             except psycopg2.Error as exc:
+                delete_student_document_files(stored_filenames)
                 if getattr(exc, "pgcode", None) == "23505":
                     flash(
                         "Ya existe un usuario registrado con ese correo electrónico. Puedes iniciar sesión con él.",
@@ -250,6 +310,15 @@ def registro():
                     )
                 else:
                     flash(f"No se pudo completar el registro: {_extraer_mensaje_pg(exc)}", "danger")
+            except (OSError, RuntimeError, ValueError):
+                delete_student_document_files(stored_filenames)
+                current_app.logger.exception(
+                    "No se pudieron guardar los documentos opcionales del registro."
+                )
+                flash(
+                    "No se pudo completar el registro con los documentos seleccionados. Inténtalo nuevamente.",
+                    "danger",
+                )
 
     with _database_cursor() as cursor:
         universidades, carreras, niveles, estudiantes = _cargar_catalogos_registro(cursor)
@@ -263,6 +332,7 @@ def registro():
         form_data=form_data,
         next_url=request.args.get("next", ""),
         turnstile_site_key=current_app.config["TURNSTILE_SITE_KEY"],
+        documento_categorias=DOCUMENT_CATEGORIES,
     )
 
 
@@ -322,7 +392,7 @@ def iniciar_sesion():
             url_for("estudiante.registro")
         )
 
-    session.clear()
+    clear_session_preserving_demo()
     session["id_estudiante"] = perfil["id_estudiante"]
 
     flash(
@@ -390,6 +460,20 @@ def registrar_interaccion():
         flash("El estado de interacción solicitado no es válido.", "warning")
         return redirect(destino)
 
+    selected_document_ids = []
+    if estado_nombre.lower() == "postulado":
+        try:
+            selected_document_ids = [
+                int(raw_id) for raw_id in request.form.getlist("documento_ids")
+            ]
+            if any(document_id <= 0 for document_id in selected_document_ids):
+                raise ValueError
+            if len(selected_document_ids) != len(set(selected_document_ids)):
+                raise ValueError
+        except ValueError:
+            flash("La selección de documentos no es válida.", "warning")
+            return redirect(destino)
+
     try:
         with _database_cursor() as cursor:
             cursor.execute(
@@ -408,6 +492,27 @@ def registrar_interaccion():
                 )
                 return redirect(destino)
 
+            if selected_document_ids:
+                cursor.execute(
+                    """
+                    SELECT id_documento
+                    FROM documento_estudiante
+                    WHERE id_estudiante = %s
+                      AND id_documento = ANY(%s)
+                    FOR SHARE
+                    """,
+                    (id_estudiante, selected_document_ids),
+                )
+                owned_document_ids = {
+                    row["id_documento"] for row in cursor.fetchall()
+                }
+                if owned_document_ids != set(selected_document_ids):
+                    flash(
+                        "Solo puedes adjuntar documentos guardados en tu perfil.",
+                        "warning",
+                    )
+                    return redirect(destino)
+
             cursor.execute(
                 """
                 INSERT INTO interaccion (id_estudiante, id_oportunidad, id_estado)
@@ -416,9 +521,29 @@ def registrar_interaccion():
                 DO UPDATE SET
                     id_estado = EXCLUDED.id_estado,
                     fecha_accion = CURRENT_TIMESTAMP
+                RETURNING id_interaccion
                 """,
                 (id_estudiante, id_oportunidad, estado_row["id_estado"]),
             )
+            interaction_id = cursor.fetchone()["id_interaccion"]
+
+            cursor.execute(
+                "DELETE FROM interaccion_documento WHERE id_interaccion = %s",
+                (interaction_id,),
+            )
+            if estado_row["nombre"].lower() == "postulado" and selected_document_ids:
+                cursor.executemany(
+                    """
+                    INSERT INTO interaccion_documento (
+                        id_interaccion, id_documento, id_estudiante
+                    )
+                    VALUES (%s, %s, %s)
+                    """,
+                    [
+                        (interaction_id, document_id, id_estudiante)
+                        for document_id in selected_document_ids
+                    ],
+                )
 
         if estado_row["nombre"].lower() == "postulado":
             flash("¡Postulación registrada correctamente!", "success")
@@ -432,6 +557,172 @@ def registrar_interaccion():
         )
 
     return redirect(destino)
+
+
+@estudiante_bp.post("/estudiante/documentos")
+def cargar_documentos():
+    id_estudiante = session.get("id_estudiante")
+    if not id_estudiante:
+        flash("Inicia sesión como estudiante para administrar tus documentos.", "warning")
+        return redirect(url_for("estudiante.registro"))
+
+    categoria = request.form.get("categoria", "").strip()
+    if categoria not in DOCUMENT_CATEGORIES:
+        flash("Selecciona una categoría de documento válida.", "warning")
+        return redirect(url_for("estudiante.mi_panel"))
+
+    stored_filenames = []
+    try:
+        documents = prepare_student_documents(
+            [(categoria, upload) for upload in request.files.getlist("documentos")]
+        )
+        if not documents:
+            raise ValueError("Selecciona al menos un archivo para subir.")
+
+        bytes_to_store = sum(document["tamano_bytes"] for document in documents)
+        with _database_cursor() as cursor:
+            cursor.execute(
+                "SELECT id_estudiante FROM estudiante WHERE id_estudiante = %s FOR UPDATE",
+                (id_estudiante,),
+            )
+            if cursor.fetchone() is None:
+                session.pop("id_estudiante", None)
+                flash("Tu perfil de estudiante ya no está disponible.", "warning")
+                return redirect(url_for("estudiante.registro"))
+
+            cursor.execute(
+                """
+                SELECT COALESCE(SUM(tamano_bytes), 0) AS bytes_usados
+                FROM documento_estudiante
+                WHERE id_estudiante = %s
+                """,
+                (id_estudiante,),
+            )
+            bytes_used = cursor.fetchone()["bytes_usados"]
+            if bytes_used + bytes_to_store > MAX_STUDENT_DOCUMENT_BYTES:
+                raise ValueError(
+                    "La cuota es de 50 MB por estudiante. Libera espacio antes de subir estos archivos."
+                )
+
+            stored_filenames = store_student_documents(documents)
+            cursor.executemany(
+                """
+                INSERT INTO documento_estudiante (
+                    id_estudiante, categoria, nombre_original,
+                    nombre_archivo, tamano_bytes
+                )
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                [
+                    (
+                        id_estudiante,
+                        document["categoria"],
+                        document["nombre_original"],
+                        document["nombre_archivo"],
+                        document["tamano_bytes"],
+                    )
+                    for document in documents
+                ],
+            )
+        flash("Tus documentos se guardaron correctamente.", "success")
+    except ValueError as exc:
+        delete_student_document_files(stored_filenames)
+        flash(str(exc), "warning")
+    except psycopg2.Error as exc:
+        delete_student_document_files(stored_filenames)
+        flash(f"No se pudieron guardar los documentos: {_extraer_mensaje_pg(exc)}", "danger")
+    except OSError:
+        delete_student_document_files(stored_filenames)
+        current_app.logger.exception("No se pudieron guardar los documentos privados.")
+        flash("No se pudieron guardar los documentos. Inténtalo nuevamente.", "danger")
+
+    return redirect(url_for("estudiante.mi_panel"))
+
+
+@estudiante_bp.get("/estudiante/documentos/<int:id_documento>")
+def descargar_documento_estudiante(id_documento: int):
+    id_estudiante = session.get("id_estudiante")
+    if not id_estudiante:
+        flash("Inicia sesión como estudiante para acceder a tus documentos.", "warning")
+        return redirect(url_for("estudiante.registro"))
+
+    with _database_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT nombre_original, nombre_archivo
+            FROM documento_estudiante
+            WHERE id_documento = %s AND id_estudiante = %s
+            """,
+            (id_documento, id_estudiante),
+        )
+        document = cursor.fetchone()
+    if document is None:
+        return "Documento no encontrado.", 404
+
+    path = private_document_path(document["nombre_archivo"])
+    if path is None or not path.is_file():
+        return "Documento no encontrado.", 404
+
+    extension = document["nombre_archivo"].rsplit(".", 1)[-1]
+    response = make_response(
+        send_file(
+            path,
+            mimetype=DOCUMENT_MIME_TYPES[extension],
+            as_attachment=True,
+            download_name=document["nombre_original"],
+        )
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+@estudiante_bp.post("/estudiante/documentos/<int:id_documento>/eliminar")
+def eliminar_documento_estudiante(id_documento: int):
+    id_estudiante = session.get("id_estudiante")
+    if not id_estudiante:
+        flash("Inicia sesión como estudiante para administrar tus documentos.", "warning")
+        return redirect(url_for("estudiante.registro"))
+
+    with _database_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT d.nombre_archivo,
+                   EXISTS (
+                       SELECT 1
+                       FROM interaccion_documento AS ad
+                       WHERE ad.id_documento = d.id_documento
+                   ) AS adjunto_a_postulacion
+            FROM documento_estudiante AS d
+            WHERE d.id_documento = %s AND d.id_estudiante = %s
+            FOR UPDATE
+            """,
+            (id_documento, id_estudiante),
+        )
+        document = cursor.fetchone()
+        if document is None:
+            flash("No se encontró el documento.", "warning")
+            return redirect(url_for("estudiante.mi_panel"))
+        if document["adjunto_a_postulacion"]:
+            flash(
+                "Este documento está adjunto a una postulación. Retíralo de esa postulación antes de eliminarlo.",
+                "warning",
+            )
+            return redirect(url_for("estudiante.mi_panel"))
+
+        cursor.execute(
+            "DELETE FROM documento_estudiante WHERE id_documento = %s",
+            (id_documento,),
+        )
+
+    if not delete_student_document_files([document["nombre_archivo"]]):
+        flash(
+            "El registro se eliminó, pero no se pudo retirar el archivo privado. Se registró el problema.",
+            "warning",
+        )
+    else:
+        flash("Documento eliminado.", "info")
+    return redirect(url_for("estudiante.mi_panel"))
 
 
 @estudiante_bp.get("/mi-panel")
@@ -496,6 +787,26 @@ def mi_panel():
         )
         interacciones = cursor.fetchall()
 
+        cursor.execute(
+            """
+            SELECT d.id_documento, d.categoria, d.nombre_original,
+                   d.nombre_archivo, d.tamano_bytes, d.fecha_subida,
+                   EXISTS (
+                       SELECT 1
+                       FROM interaccion_documento AS ad
+                       WHERE ad.id_documento = d.id_documento
+                   ) AS adjunto_a_postulacion
+            FROM documento_estudiante AS d
+            WHERE d.id_estudiante = %s
+            ORDER BY d.categoria, d.fecha_subida DESC, d.id_documento DESC
+            """,
+            (id_estudiante,),
+        )
+        documentos_estudiante = cursor.fetchall()
+        bytes_documentos_usados = sum(
+            document["tamano_bytes"] for document in documentos_estudiante
+        )
+
         estados_por_oportunidad = {
             item["id_oportunidad"]: item["estado"] for item in interacciones
         }
@@ -543,4 +854,8 @@ def mi_panel():
         becas_recomendadas=becas_recomendadas,
         intercambios_recomendados=intercambios_recomendados,
         estados_por_oportunidad=estados_por_oportunidad,
+        documentos_estudiante=documentos_estudiante,
+        documento_categorias=DOCUMENT_CATEGORIES,
+        bytes_documentos_usados=bytes_documentos_usados,
+        max_bytes_documentos=MAX_STUDENT_DOCUMENT_BYTES,
     )

@@ -145,20 +145,62 @@
             </div>
             <div class="d-flex flex-wrap gap-2">
                 {% if estudiante_actual %}
-                    <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="id_oportunidad" value="{{ oportunidad.id_oportunidad }}">
-                        <input type="hidden" name="estado" value="Favorito">
-                        <input type="hidden" name="next" value="{{ url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad) }}">
-                        <button class="btn btn-outline-warning text-dark" type="submit">Guardar en Favoritos</button>
-                    </form>
-                    <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
-                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                        <input type="hidden" name="id_oportunidad" value="{{ oportunidad.id_oportunidad }}">
-                        <input type="hidden" name="estado" value="Postulado">
-                        <input type="hidden" name="next" value="{{ url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad) }}">
-                        <button class="btn btn-success" type="submit">Postularme</button>
-                    </form>
+                    {% if not interaccion_actual %}
+                        <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="id_oportunidad" value="{{ oportunidad.id_oportunidad }}">
+                            <input type="hidden" name="estado" value="Favorito">
+                            <input type="hidden" name="next" value="{{ url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad) }}">
+                            <button class="btn btn-outline-warning text-dark" type="submit">Guardar en Favoritos</button>
+                        </form>
+                    {% endif %}
+                    {% if not interaccion_actual or interaccion_actual.estado|lower == 'favorito' %}
+                        <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="id_oportunidad" value="{{ oportunidad.id_oportunidad }}">
+                            <input type="hidden" name="estado" value="Postulado">
+                            <input type="hidden" name="next" value="{{ url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad) }}">
+                            {% if documentos_estudiante %}
+                                <details class="mb-2 w-100">
+                                    <summary class="small fw-semibold">Adjuntar documentos (opcional)</summary>
+                                    <p class="form-text mt-2 mb-2">
+                                        La institución verá únicamente los documentos seleccionados para esta postulación.
+                                    </p>
+                                    {% for categoria, etiqueta in documento_categorias.items() %}
+                                        {% set documentos_categoria = documentos_estudiante
+                                            | selectattr('categoria', 'equalto', categoria) | list %}
+                                        {% if documentos_categoria %}
+                                            <fieldset class="mb-2">
+                                                <legend class="small fw-semibold mb-1">{{ etiqueta }}</legend>
+                                                {% for documento in documentos_categoria %}
+                                                    <div class="form-check">
+                                                        <input class="form-check-input" type="checkbox"
+                                                               name="documento_ids" value="{{ documento.id_documento }}"
+                                                               id="documento-{{ documento.id_documento }}"
+                                                               {% if documento.id_documento in documentos_adjuntos %}checked{% endif %}>
+                                                        <label class="form-check-label small"
+                                                               for="documento-{{ documento.id_documento }}">
+                                                            {{ documento.nombre_original }}
+                                                        </label>
+                                                    </div>
+                                                {% endfor %}
+                                            </fieldset>
+                                        {% endif %}
+                                    {% endfor %}
+                                </details>
+                            {% else %}
+                                <p class="form-text mb-1">
+                                    Puedes agregar documentos desde <a href="{{ url_for('estudiante.mi_panel') }}">Mi panel</a>
+                                    y seleccionarlos aquí.
+                                </p>
+                            {% endif %}
+                            <button class="btn btn-success" type="submit">Postularme</button>
+                        </form>
+                    {% else %}
+                        <p class="form-text mb-0">
+                            Tu postulación ya está registrada; no necesitas volver a enviarla.
+                        </p>
+                    {% endif %}
                 {% else %}
                     <a class="btn btn-primary"
                        href="{{ url_for('estudiante.registro', next=url_for('becas.detalle_oportunidad', id=oportunidad.id_oportunidad)) }}">

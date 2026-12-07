@@ -204,6 +204,10 @@ class CsrfProtectionTests(unittest.TestCase):
         page = self.client.get("/admin/registro")
         self.assertEqual(page.status_code, 200)
         self.assertIn(b'name="id_acceso"', page.data)
+        self.assertRegex(
+            page.data,
+            rb'<input class="form-control" id="id_acceso" name="id_acceso" type="text"',
+        )
         self.assertNotIn(b'name="universidad"', page.data)
 
         token_match = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)

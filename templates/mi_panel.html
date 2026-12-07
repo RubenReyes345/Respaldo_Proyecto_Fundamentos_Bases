@@ -53,6 +53,13 @@
             <span class="badge text-bg-success ms-1">{{ becas_recomendadas|length + intercambios_recomendados|length }}</span>
         </button>
     </li>
+    <li class="nav-item" role="presentation">
+        <button class="nav-link" id="tab-documentos" data-bs-toggle="tab"
+                data-bs-target="#pane-documentos" type="button" role="tab"
+                aria-controls="pane-documentos" aria-selected="false">
+            Mis documentos <span class="badge text-bg-secondary ms-1">{{ documentos_estudiante|length }}</span>
+        </button>
+    </li>
 </ul>
 
 <div class="tab-content" id="panelTabsContent">
@@ -161,13 +168,10 @@
                                     Guardada el {{ item.fecha_accion.strftime('%d/%m/%Y %H:%M') }}
                                 </p>
                                 <div class="mt-auto d-flex flex-wrap gap-2">
-                                    <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
-                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                        <input type="hidden" name="id_oportunidad" value="{{ item.id_oportunidad }}">
-                                        <input type="hidden" name="estado" value="Postulado">
-                                        <input type="hidden" name="next" value="{{ url_for('estudiante.mi_panel') }}">
-                                        <button class="btn btn-sm btn-success" type="submit">Postularme ahora</button>
-                                    </form>
+                                    <a class="btn btn-sm btn-success"
+                                       href="{{ url_for('becas.detalle_oportunidad', id=item.id_oportunidad) }}">
+                                        Revisar y postularme
+                                    </a>
                                     <a class="btn btn-sm btn-outline-primary"
                                        href="{{ url_for('becas.detalle_oportunidad', id=item.id_oportunidad) }}">
                                         Ver detalle
@@ -216,13 +220,10 @@
                                     <p class="text-secondary small mb-2">{{ beca.institucion_destino }} · {{ beca.pais_destino }}</p>
                                     <p class="small mb-3"><strong>Índice mínimo:</strong> {{ beca.indice_minimo }}%</p>
                                     <div class="mt-auto d-flex flex-wrap gap-2">
-                                        <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="id_oportunidad" value="{{ beca.id_oportunidad }}">
-                                            <input type="hidden" name="estado" value="Postulado">
-                                            <input type="hidden" name="next" value="{{ url_for('estudiante.mi_panel') }}">
-                                            <button class="btn btn-sm btn-success" type="submit">Postularme</button>
-                                        </form>
+                                        <a class="btn btn-sm btn-success"
+                                           href="{{ url_for('becas.detalle_oportunidad', id=beca.id_oportunidad) }}">
+                                            Revisar y postularme
+                                        </a>
                                         <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <input type="hidden" name="id_oportunidad" value="{{ beca.id_oportunidad }}">
@@ -270,13 +271,10 @@
                                     <h3 class="h5 card-title">{{ inc.titulo }}</h3>
                                     <p class="text-secondary small mb-2">{{ inc.institucion_destino }} · {{ inc.pais_destino }}</p>
                                     <div class="mt-auto d-flex flex-wrap gap-2">
-                                        <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
-                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                                            <input type="hidden" name="id_oportunidad" value="{{ inc.id_oportunidad }}">
-                                            <input type="hidden" name="estado" value="Postulado">
-                                            <input type="hidden" name="next" value="{{ url_for('estudiante.mi_panel') }}">
-                                            <button class="btn btn-sm btn-success" type="submit">Postularme</button>
-                                        </form>
+                                        <a class="btn btn-sm btn-success"
+                                           href="{{ url_for('becas.detalle_oportunidad', id=inc.id_oportunidad) }}">
+                                            Revisar y postularme
+                                        </a>
                                         <form method="post" action="{{ url_for('estudiante.registrar_interaccion') }}">
                                             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                             <input type="hidden" name="id_oportunidad" value="{{ inc.id_oportunidad }}">
@@ -300,6 +298,69 @@
                 </div>
             {% endif %}
         </div>
+    </div>
+
+    <div class="tab-pane fade" id="pane-documentos" role="tabpanel" aria-labelledby="tab-documentos">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-4">
+            <div>
+                <h2 class="h4 mb-1">Mi biblioteca de documentos</h2>
+                <p class="text-secondary mb-0">
+                    Los archivos son privados. Solo se comparten con una institución cuando los seleccionas para una postulación.
+                </p>
+            </div>
+            <span class="badge text-bg-light border">
+                {{ (bytes_documentos_usados / 1000000)|round(2) }} / 50 MB usados
+            </span>
+        </div>
+
+        {% for categoria, etiqueta in documento_categorias.items() %}
+            {% set documentos_categoria = documentos_estudiante
+                | selectattr('categoria', 'equalto', categoria) | list %}
+            <section class="card border-0 shadow-sm mb-3">
+                <div class="card-body p-4">
+                    <h3 class="h5">{{ etiqueta }}</h3>
+                    {% if documentos_categoria %}
+                        <ul class="list-group list-group-flush mb-3">
+                            {% for documento in documentos_categoria %}
+                                <li class="list-group-item px-0 d-flex flex-wrap justify-content-between align-items-center gap-2">
+                                    <div>
+                                        <a href="{{ url_for('estudiante.descargar_documento_estudiante', id_documento=documento.id_documento) }}">
+                                            {{ documento.nombre_original }}
+                                        </a>
+                                        <span class="small text-secondary">
+                                            · {{ (documento.tamano_bytes / 1000000)|round(2) }} MB
+                                            {% if documento.adjunto_a_postulacion %}· adjunto a una postulación{% endif %}
+                                        </span>
+                                    </div>
+                                    {% if not documento.adjunto_a_postulacion %}
+                                        <form method="post"
+                                              action="{{ url_for('estudiante.eliminar_documento_estudiante', id_documento=documento.id_documento) }}">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                            <button class="btn btn-sm btn-outline-danger" type="submit">Eliminar</button>
+                                        </form>
+                                    {% endif %}
+                                </li>
+                            {% endfor %}
+                        </ul>
+                    {% else %}
+                        <p class="small text-secondary">Todavía no has guardado archivos en esta categoría.</p>
+                    {% endif %}
+
+                    <form method="post" enctype="multipart/form-data"
+                          action="{{ url_for('estudiante.cargar_documentos') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="categoria" value="{{ categoria }}">
+                        <label class="form-label small" for="subir-{{ categoria }}">Agregar archivos</label>
+                        <div class="d-flex flex-column flex-sm-row gap-2">
+                            <input class="form-control" id="subir-{{ categoria }}" name="documentos"
+                                   type="file" accept=".pdf,.jpg,.jpeg,.png" multiple required>
+                            <button class="btn btn-outline-primary flex-shrink-0" type="submit">Subir</button>
+                        </div>
+                        <div class="form-text">PDF, JPG, JPEG o PNG; máximo 10 MB por archivo y 50 MB en total por estudiante.</div>
+                    </form>
+                </div>
+            </section>
+        {% endfor %}
     </div>
 </div>
 {% endblock %}

@@ -1,6 +1,9 @@
 import re
 import unittest
+from contextlib import contextmanager
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from app import create_app
@@ -27,6 +30,9 @@ class InstitutionRequestTests(unittest.TestCase):
         self.assertIn(b"no crea una instituci", response.data)
         self.assertIn(b"data-action=\"institution_request\"", response.data)
         self.assertIn(b'name="csrf_token"', response.data)
+        for field in (b"nombre1", b"nombre2", b"apellido1", b"apellido2"):
+            self.assertIn(b'name="' + field + b'"', response.data)
+        self.assertNotIn(b'name="nombre_contacto"', response.data)
 
     def test_request_is_not_saved_when_turnstile_rejects_submission(self):
         with patch(
@@ -50,7 +56,10 @@ class InstitutionRequestTests(unittest.TestCase):
                     "nombre_institucion": "Universidad de Prueba",
                     "id_pais": "1",
                     "sitio_web": "https://universidad.example",
-                    "nombre_contacto": "Persona Autorizada",
+                    "nombre1": "Persona",
+                    "nombre2": "Autorizada",
+                    "apellido1": "Ejemplo",
+                    "apellido2": "",
                     "cargo_contacto": "Representante",
                     "correo_contacto": "contacto@universidad.example",
                     "telefono_contacto": "",
@@ -78,7 +87,10 @@ class InstitutionRequestTests(unittest.TestCase):
                     "nombre_institucion": "Universidad de Prueba",
                     "id_pais": "1",
                     "sitio_web": "http://universidad.example",
-                    "nombre_contacto": "Persona Autorizada",
+                    "nombre1": "Persona",
+                    "nombre2": "Autorizada",
+                    "apellido1": "Ejemplo",
+                    "apellido2": "",
                     "cargo_contacto": "Representante",
                     "correo_contacto": "contacto@universidad.example",
                     "telefono_contacto": "",
@@ -95,6 +107,67 @@ class InstitutionRequestTests(unittest.TestCase):
             rb'class="form-control is-invalid"\s+id="sitio_web"',
         )
         self.assertIn(b"https://www.universidad.edu", response.data)
+
+    def test_request_stores_normalized_name_parts_as_a_full_contact_name(self):
+        page = self.client.get("/solicitar-institucion")
+        csrf = re.search(rb'name="csrf_token" value="([^"]+)"', page.data)
+        self.assertIsNotNone(csrf)
+
+        class FakeCursor:
+            def __init__(self):
+                self.results = [(1,), None]
+                self.calls = []
+
+            def execute(self, query, params=None):
+                self.calls.append((query, params))
+
+            def fetchone(self):
+                return self.results.pop(0)
+
+        cursor = FakeCursor()
+
+        @contextmanager
+        def fake_database_cursor():
+            yield cursor
+
+        with TemporaryDirectory() as temp_dir:
+            private_path = Path(temp_dir) / "authorization.pdf"
+            with patch("routes_superadmin.verify_turnstile", return_value=True), patch(
+                "routes_superadmin._database_cursor", fake_database_cursor
+            ), patch(
+                "routes_superadmin._private_document_path",
+                return_value=private_path,
+            ), patch(
+                "routes_superadmin._load_countries",
+                return_value=[{"id_pais": 1, "nombre": "Honduras"}],
+            ):
+                response = self.client.post(
+                    "/solicitar-institucion",
+                    data={
+                        "csrf_token": csrf.group(1).decode("ascii"),
+                        "nombre_institucion": "Universidad de Prueba",
+                        "id_pais": "1",
+                        "sitio_web": "https://universidad.example",
+                        "nombre1": "Ana",
+                        "nombre2": "María",
+                        "apellido1": "López",
+                        "apellido2": "Pérez",
+                        "cargo_contacto": "Representante",
+                        "correo_contacto": "contacto@universidad.example",
+                        "telefono_contacto": "",
+                        "motivo": "Solicitud de prueba.",
+                        "documento_autorizacion": (
+                            BytesIO(b"%PDF-1.7 test"),
+                            "carta.pdf",
+                        ),
+                    },
+                    content_type="multipart/form-data",
+                )
+
+        self.assertEqual(response.status_code, 302)
+        insert_call = cursor.calls[-1]
+        self.assertIn("INSERT INTO solicitud_institucion", insert_call[0])
+        self.assertEqual(insert_call[1][3], "Ana María López Pérez")
 
     def test_superadmin_routes_require_a_superadmin_session(self):
         response = self.client.get("/superadmin/solicitudes")

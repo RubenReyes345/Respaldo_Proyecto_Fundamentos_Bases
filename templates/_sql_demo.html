@@ -1,0 +1,24 @@
+{% macro sql_demo(title, method, endpoint, tables, operations, explanation, query) -%}
+<details class="sql-demo d-inline-block align-middle">
+    <summary class="btn btn-sm btn-outline-info" title="Ver operación de base de datos"
+             aria-label="Ver operación de base de datos: {{ title }}">
+        <i class="bi bi-lightbulb" aria-hidden="true"></i>
+        <span class="visually-hidden">Ver operación de base de datos: {{ title }}</span>
+    </summary>
+    <section class="sql-demo-panel card shadow-sm p-3" aria-label="Detalle de {{ title }}">
+        <h3 class="h6 mb-2">{{ title }}</h3>
+        <dl class="row small mb-2">
+            <dt class="col-sm-3">Endpoint</dt>
+            <dd class="col-sm-9"><code>{{ method }} {{ endpoint }}</code></dd>
+            <dt class="col-sm-3">Tablas</dt>
+            <dd class="col-sm-9">{{ tables }}</dd>
+            <dt class="col-sm-3">Operaciones</dt>
+            <dd class="col-sm-9">{{ operations }}</dd>
+            <dt class="col-sm-3">Qué hace</dt>
+            <dd class="col-sm-9">{{ explanation }}</dd>
+        </dl>
+        <p class="small text-secondary mb-1">Consulta parametrizada; <code>%s</code> representa valores enviados por separado.</p>
+        <pre class="sql-demo-query mb-0"><code>{{ query }}</code></pre>
+    </section>
+</details>
+{%- endmacro %}

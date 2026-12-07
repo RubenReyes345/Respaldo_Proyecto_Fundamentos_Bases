@@ -2,6 +2,10 @@
 
 El panel permite a un representante gestionar las oportunidades de su universidad y revisar sus postulaciones. Las operaciones de escritura requieren sesión y token CSRF.
 
+## Modo demostrativo de la aplicación
+
+En `/superadmin/solicitudes`, el superadministrador puede activar **Modo demostrativo** para toda la aplicación en la sesión actual. Las bombillas aparecen junto a las consultas de página, formularios y acciones con operaciones PostgreSQL en las vistas públicas, de estudiantes, administradores institucionales y superadministradores. Muestran endpoint HTTP, tablas, operaciones y SQL parametrizado de referencia; el SQL no se ejecuta desde la interfaz ni incluye los valores del formulario. Los paneles flotan sobre el contenido, se mantienen dentro de la ventana y se cierran al hacer clic fuera o pulsar Escape; solo puede permanecer uno abierto. El modo se conserva al cambiar de cuenta en la misma sesión, se puede apagar desde el panel superadministrador y está deshabilitado en producción.
+
 ## Invitaciones administrativas
 
 El registro en `/admin/registro` no permite escoger una universidad. El responsable del sistema emite un `Id_Acceso` vinculado a una institución y correo:
@@ -22,6 +26,7 @@ Las cuentas heredadas por la migración conservan sus contraseñas y quedan asoc
 - Las becas usan la institución del administrador como destino; los intercambios la usan como institución de origen.
 - Las instituciones de Honduras solo pueden publicar intercambios, con destino fuera del país; las instituciones de otros países publican becas.
 - Al revisar postulaciones, las rutas actualizan el estado y PostgreSQL se encarga de validar requisitos y reservar/devolver cupos.
+- En cada postulación, el administrador puede descargar únicamente los documentos que el estudiante seleccionó para esa oportunidad. Los documentos no adjuntados permanecen privados en la biblioteca del estudiante.
 - No se debe actualizar `cupos_disponibles` desde el código de postulaciones.
 
 ## Solicitudes de nuevas instituciones
@@ -50,6 +55,10 @@ Las cuentas heredadas por la migración conservan sus contraseñas y quedan asoc
 - PostgreSQL aplica las cuotas y bloquea sus incumplimientos incluso si se intenta insertar multimedia fuera de Flask.
 - La portada solo puede ser una imagen y una oportunidad puede tener como máximo una.
 
+## Documentos de postulaciones
+
+Los documentos del estudiante son archivos privados, separados de la multimedia pública de las oportunidades. Se aceptan PDF, JPG/JPEG y PNG; cada archivo puede medir hasta 10 MB y la biblioteca de cada estudiante tiene una cuota total de 50 MB, sin límite adicional de cantidad. El administrador solo obtiene acceso a los archivos que el estudiante adjunta expresamente a una postulación de una oportunidad que administra.
+
 ## Configuración
 
 Además de las variables de conexión PostgreSQL, configura `SECRET_KEY`, `TURNSTILE_SITE_KEY` y `TURNSTILE_SECRET_KEY` en el entorno. Los registros de estudiantes y administradores y las solicitudes de instituciones fallan de forma cerrada cuando Turnstile no está configurado o rechaza el token. En producción, establece `APP_ENV=production` y no habilites `FLASK_DEBUG`.
@@ -57,3 +66,5 @@ Además de las variables de conexión PostgreSQL, configura `SECRET_KEY`, `TURNS
 La recuperación de contraseña está disponible para estudiantes, administradores institucionales y superadministradores. Requiere `PUBLIC_BASE_URL`, `SMTP_HOST`, `SMTP_PORT` (587 por defecto), `SMTP_USER` y `SMTP_PASSWORD`; `SMTP_FROM` es opcional y, si falta, se usa `SMTP_USER`. Configura SMTP con STARTTLS y usa una URL HTTPS en producción. Los enlaces son de un solo uso y vencen en 30 minutos; las solicitudes requieren Turnstile.
 
 Para crear un esquema nuevo, ejecuta `Script.sql` y después `Datos_becas.sql`. Para una base existente, ejecuta las migraciones [Migracion_seguridad_multimedia.sql](./Migracion_seguridad_multimedia.sql), [Migracion_solicitudes_institucion.sql](./Migracion_solicitudes_institucion.sql), [Migracion_cierre_instituciones.sql](./Migracion_cierre_instituciones.sql) y [Migracion_recuperacion_contrasena.sql](./Migracion_recuperacion_contrasena.sql), siguiendo [README_CAMBIOS_BASE_DE_DATOS.md](./README_CAMBIOS_BASE_DE_DATOS.md). No ejecutes el script destructivo de reinicio en una base con datos que deban conservarse.
+
+Para usar la biblioteca de documentos en una base existente, aplica también `Migracion_documentos_estudiante.sql`.

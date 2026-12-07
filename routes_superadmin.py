@@ -28,6 +28,7 @@ from werkzeug.utils import secure_filename
 from auth_security import verify_turnstile
 from db import get_connection
 from multimedia import validar_archivo_subido
+from sql_demo import clear_session_preserving_demo
 
 
 superadmin_bp = Blueprint("superadmin", __name__)
@@ -190,6 +191,10 @@ def _render_requests(superadmin, invitation_code: str | None = None):
             solicitudes_cierre=_load_closure_requests(),
             superadmin=superadmin,
             invitation_code=invitation_code,
+            modo_demostrativo=bool(
+                current_app.config["SQL_DEMO_ENABLED"]
+                and session.get("modo_demostrativo")
+            ),
         )
     )
     response.headers["Cache-Control"] = "no-store"
@@ -219,7 +224,13 @@ def solicitar_institucion():
         nombre = request.form.get("nombre_institucion", "").strip()
         id_pais_raw = request.form.get("id_pais", "").strip()
         sitio_web = request.form.get("sitio_web", "").strip()
-        nombre_contacto = request.form.get("nombre_contacto", "").strip()
+        nombre1 = request.form.get("nombre1", "").strip()
+        nombre2 = request.form.get("nombre2", "").strip()
+        apellido1 = request.form.get("apellido1", "").strip()
+        apellido2 = request.form.get("apellido2", "").strip()
+        nombre_contacto = " ".join(
+            parte for parte in (nombre1, nombre2, apellido1, apellido2) if parte
+        )
         cargo_contacto = request.form.get("cargo_contacto", "").strip()
         correo = request.form.get("correo_contacto", "").strip().lower()
         telefono = request.form.get("telefono_contacto", "").strip() or None
@@ -229,7 +240,10 @@ def solicitar_institucion():
             "nombre_institucion": nombre,
             "id_pais": id_pais_raw,
             "sitio_web": sitio_web,
-            "nombre_contacto": nombre_contacto,
+            "nombre1": nombre1,
+            "nombre2": nombre2,
+            "apellido1": apellido1,
+            "apellido2": apellido2,
             "cargo_contacto": cargo_contacto,
             "correo_contacto": correo,
             "telefono_contacto": telefono or "",
@@ -261,10 +275,20 @@ def solicitar_institucion():
                 "La dirección debe ser una URL válida que comience con https:// "
                 "(por ejemplo, https://www.universidad.edu).",
             )
-        if not nombre_contacto or len(nombre_contacto) > 100:
+        for campo, valor, etiqueta, requerido in (
+            ("nombre1", nombre1, "el primer nombre", True),
+            ("nombre2", nombre2, "el segundo nombre", False),
+            ("apellido1", apellido1, "el primer apellido", True),
+            ("apellido2", apellido2, "el segundo apellido", False),
+        ):
+            if requerido and not valor:
+                agregar_error(campo, f"Indica {etiqueta} del representante.")
+            elif len(valor) > 50:
+                agregar_error(campo, f"{etiqueta.capitalize()} no puede superar 50 caracteres.")
+        if nombre_contacto and len(nombre_contacto) > 100:
             agregar_error(
                 "nombre_contacto",
-                "Indica el nombre del contacto (máximo 100 caracteres).",
+                "El nombre completo del representante no puede superar 100 caracteres.",
             )
         if not cargo_contacto or len(cargo_contacto) > 100:
             agregar_error(
@@ -444,7 +468,7 @@ def login():
         ):
             flash("Correo o contraseña incorrectos.", "danger")
         else:
-            session.clear()
+            clear_session_preserving_demo()
             session["id_superadmin"] = row["id_superadmin"]
             next_url = (request.form.get("next") or request.args.get("next") or "").strip()
             if next_url.startswith("/") and not next_url.startswith("//"):
@@ -461,9 +485,22 @@ def login():
 @superadmin_bp.post("/superadmin/logout")
 @_superadmin_requerido
 def logout(superadmin):
-    session.pop("id_superadmin", None)
+    clear_session_preserving_demo()
     flash(f"Sesión de {superadmin['correo']} cerrada.", "info")
     return redirect(url_for("becas.listar_becas"))
+
+
+@superadmin_bp.post("/superadmin/modo-demostrativo")
+@_superadmin_requerido
+def alternar_modo_demostrativo(superadmin):
+    if not current_app.config["SQL_DEMO_ENABLED"]:
+        abort(404)
+    session["modo_demostrativo"] = not session.get(
+        "modo_demostrativo", False
+    )
+    estado = "activado" if session["modo_demostrativo"] else "desactivado"
+    flash(f"Modo demostrativo {estado}.", "info")
+    return redirect(url_for("superadmin.solicitudes"))
 
 
 @superadmin_bp.get("/superadmin/solicitudes")

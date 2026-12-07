@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_sql_demo.html" import sql_demo %}
 
 {% block title %}Solicitudes de instituciones{% endblock %}
 
@@ -8,11 +9,39 @@
         <h1 class="h3 mb-1">Solicitudes de instituciones</h1>
         <p class="text-secondary mb-0">Revisa la documentación y confirma la autorización por un canal oficial independiente.</p>
     </div>
-    <form method="post" action="{{ url_for('superadmin.logout') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <button class="btn btn-outline-secondary" type="submit">Cerrar sesión</button>
-    </form>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        {% if sql_demo_enabled %}
+            <form method="post" action="{{ url_for('superadmin.alternar_modo_demostrativo') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button class="btn {% if modo_demostrativo %}btn-info{% else %}btn-outline-info{% endif %}"
+                        type="submit" aria-pressed="{{ 'true' if modo_demostrativo else 'false' }}">
+                    <i class="bi bi-lightbulb{% if modo_demostrativo %}-fill{% endif %}" aria-hidden="true"></i>
+                    Modo demostrativo: {{ "Activado" if modo_demostrativo else "Desactivado" }}
+                </button>
+            </form>
+        {% endif %}
+        <form method="post" action="{{ url_for('superadmin.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button class="btn btn-outline-secondary" type="submit">Cerrar sesión</button>
+        </form>
+    </div>
 </div>
+
+{% if modo_demostrativo %}
+    <div class="alert alert-info d-flex flex-wrap align-items-center gap-2" role="status">
+        <i class="bi bi-lightbulb-fill" aria-hidden="true"></i>
+        <span>Modo demostrativo activo. Usa las bombillas para consultar el endpoint, las tablas y el SQL parametrizado de cada acción. Aquí solo se explica el SQL; no se ejecuta.</span>
+        {{ sql_demo(
+            "Cargar las solicitudes del panel",
+            "GET",
+            "/superadmin/solicitudes",
+            "solicitud_institucion, pais, institucion, solicitud_cierre_institucion, administrador_universidad, usuario",
+            "SELECT",
+            "Consulta las solicitudes de incorporación y cierre, uniendo los datos relacionados para mostrarlos en el panel.",
+            "SELECT s.id_solicitud, s.nombre_institucion, p.nombre AS pais,\n       s.sitio_web, s.nombre_contacto, s.cargo_contacto,\n       s.correo_contacto, s.telefono_contacto, s.motivo, s.estado,\n       s.fecha_solicitud, s.id_institucion_creada, s.notas_revision,\n       s.archivo_autorizacion IS NOT NULL AS tiene_documento\nFROM solicitud_institucion AS s\nJOIN pais AS p ON p.id_pais = s.id_pais\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;\n\nSELECT s.id_solicitud_cierre, s.id_institucion,\n       i.nombre AS nombre_institucion, p.nombre AS pais,\n       s.id_admin_solicitante, u.nombre1, u.apellido1, u.correo,\n       s.motivo, s.estado, s.fecha_solicitud,\n       s.fecha_revision, s.notas_revision, i.activa\nFROM solicitud_cierre_institucion AS s\nJOIN institucion AS i ON i.id_institucion = s.id_institucion\nJOIN pais AS p ON p.id_pais = i.id_pais\nJOIN administrador_universidad AS a ON a.id_admin = s.id_admin_solicitante\nJOIN usuario AS u ON u.id_usuario = a.id_usuario\nORDER BY CASE WHEN s.estado = 'pendiente' THEN 0 ELSE 1 END,\n         s.fecha_solicitud DESC;"
+        ) }}
+    </div>
+{% endif %}
 
 {% if invitation_code %}
     <div class="alert alert-success" role="status">
@@ -65,6 +94,17 @@
                                    href="{{ url_for('superadmin.descargar_documento', id_solicitud=solicitud.id_solicitud) }}">
                                     Descargar carta privada
                                 </a>
+                                {% if modo_demostrativo %}
+                                    {{ sql_demo(
+                                        "Consultar y auditar la descarga de la carta",
+                                        "GET",
+                                        "/superadmin/solicitudes/" ~ solicitud.id_solicitud ~ "/documento",
+                                        "solicitud_institucion, auditoria_solicitud_institucion",
+                                        "SELECT, INSERT",
+                                        "Busca la ruta privada de la carta pendiente y registra quién la descargó para la auditoría.",
+                                        "SELECT archivo_autorizacion\nFROM solicitud_institucion\nWHERE id_solicitud = %s AND estado = 'pendiente';\n\nINSERT INTO auditoria_solicitud_institucion (\n    id_solicitud, id_superadmin, evento\n)\nVALUES (%s, %s, 'documento_descargado');"
+                                    ) }}
+                                {% endif %}
                             {% else %}
                                 <span class="small text-danger">No hay una carta disponible para revisar.</span>
                             {% endif %}
@@ -91,6 +131,17 @@
                                 <button class="btn btn-outline-danger" name="decision" value="rechazada" type="submit">
                                     Rechazar solicitud
                                 </button>
+                                {% if modo_demostrativo %}
+                                    {{ sql_demo(
+                                        "Resolver la solicitud de incorporación",
+                                        "POST",
+                                        "/superadmin/solicitudes/" ~ solicitud.id_solicitud ~ "/decision",
+                                        "solicitud_institucion, auditoria_solicitud_institucion, institucion, invitacion_administrador",
+                                        "SELECT FOR UPDATE, SELECT, INSERT, UPDATE",
+                                        "Bloquea la solicitud pendiente. Al aprobarla, verifica la descarga auditada de la carta, crea o reactiva la institución, genera la invitación asociada al correo verificado, actualiza la solicitud y guarda la auditoría de la decisión. Al rechazar, actualiza la solicitud y registra la auditoría.",
+                                        "SELECT id_solicitud, nombre_institucion, id_pais,\n       correo_contacto, archivo_autorizacion, estado\nFROM solicitud_institucion\nWHERE id_solicitud = %s\nFOR UPDATE;\n\nSELECT 1\nFROM auditoria_solicitud_institucion\nWHERE id_solicitud = %s AND id_superadmin = %s\n  AND evento = 'documento_descargado'\nLIMIT 1;\n\n-- Aprobación: buscar institución por nombre y país.\nSELECT id_institucion, activa\nFROM institucion\nWHERE id_pais = %s AND lower(nombre) = lower(%s);\n\n-- Si ya existe inactiva, reactivarla; si no existe, crearla.\nUPDATE institucion SET activa = TRUE\nWHERE id_institucion = %s;\nINSERT INTO institucion (nombre, id_pais)\nVALUES (%s, %s)\nRETURNING id_institucion;\n\nINSERT INTO invitacion_administrador (\n    id_institucion, correo, token_hash, expira_en\n)\nVALUES (%s, %s, %s, CURRENT_TIMESTAMP + INTERVAL '7 days');\n\nUPDATE solicitud_institucion\nSET estado = %s, archivo_autorizacion = NULL,\n    id_superadmin_revisor = %s, fecha_revision = CURRENT_TIMESTAMP,\n    id_institucion_creada = %s, notas_revision = %s\nWHERE id_solicitud = %s;\n\nINSERT INTO auditoria_solicitud_institucion (\n    id_solicitud, id_superadmin, evento, detalle\n)\nVALUES (%s, %s, %s, %s);"
+                                    ) }}
+                                {% endif %}
                             </div>
                             <p class="form-text mb-0 mt-2">
                                 Para aprobar es obligatorio haber descargado la carta y registrar cómo se confirmó la autorización.
@@ -174,6 +225,17 @@
                                             type="submit">
                                         Rechazar solicitud
                                     </button>
+                                    {% if modo_demostrativo %}
+                                        {{ sql_demo(
+                                            "Resolver la solicitud de cierre",
+                                            "POST",
+                                            "/superadmin/cierres/" ~ solicitud.id_solicitud_cierre ~ "/decision",
+                                            "solicitud_cierre_institucion, institucion, administrador_universidad, invitacion_administrador",
+                                            "SELECT FOR UPDATE, UPDATE",
+                                            "Bloquea la solicitud pendiente. Al aprobarla, desactiva la institución y su administrador, revoca invitaciones sin usar y actualiza la solicitud; no borra el historial ni las postulaciones. Al rechazar, solo registra la decisión.",
+                                            "SELECT id_institucion, estado\nFROM solicitud_cierre_institucion\nWHERE id_solicitud_cierre = %s\nFOR UPDATE;\n\nSELECT activa\nFROM institucion\nWHERE id_institucion = %s\nFOR UPDATE;\n\n-- Solo al aprobar:\nUPDATE institucion SET activa = FALSE\nWHERE id_institucion = %s;\nUPDATE administrador_universidad SET activo = FALSE\nWHERE id_institucion = %s AND activo = TRUE;\nUPDATE invitacion_administrador\nSET revocada_en = CURRENT_TIMESTAMP\nWHERE id_institucion = %s\n  AND usada_en IS NULL AND revocada_en IS NULL;\n\nUPDATE solicitud_cierre_institucion\nSET estado = %s, id_superadmin_revisor = %s,\n    fecha_revision = CURRENT_TIMESTAMP, notas_revision = %s\nWHERE id_solicitud_cierre = %s AND estado = 'pendiente';"
+                                        ) }}
+                                    {% endif %}
                                 </div>
                             </form>
                         {% else %}

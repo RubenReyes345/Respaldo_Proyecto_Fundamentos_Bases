@@ -25,6 +25,7 @@ from werkzeug.security import generate_password_hash
 
 from auth_security import validate_password, verify_turnstile
 from db import get_connection
+from sql_demo import clear_session_preserving_demo
 
 
 password_reset_bp = Blueprint("password_reset", __name__)
@@ -331,7 +332,7 @@ def restablecer(token):
         elif password_error:
             flash(password_error, "warning")
         else:
-            session.clear()
+            clear_session_preserving_demo()
             flash(
                 "Contraseña restablecida correctamente. Inicia sesión con la nueva contraseña.",
                 "success",

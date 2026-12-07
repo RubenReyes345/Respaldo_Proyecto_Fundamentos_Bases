@@ -115,6 +115,37 @@ class PasswordResetTests(unittest.TestCase):
         with self.client.session_transaction() as session:
             self.assertNotIn("id_estudiante", session)
 
+    def test_short_password_shows_minimum_length_and_does_not_update_account(self):
+        cursor = MagicMock()
+        cursor.fetchone.return_value = {
+            "id_recuperacion": 14,
+            "tipo_cuenta": "estudiante",
+            "id_estudiante": 6,
+            "id_admin": None,
+            "id_superadmin": None,
+        }
+
+        with patch(
+            "password_reset._database_cursor",
+            return_value=nullcontext(cursor),
+        ):
+            response = self.client.post(
+                "/restablecer-contrasena/one-time-token",
+                data={
+                    "password": "short",
+                    "confirm_password": "short",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn(b"al menos 8 caracteres", response.data)
+        self.assertIn(b"M\xc3\xadnimo 8 caracteres; m\xc3\xa1ximo 128.", response.data)
+        executed_sql = "\n".join(
+            call.args[0] for call in cursor.execute.call_args_list
+        ).lower()
+        self.assertNotIn("update estudiante", executed_sql)
+        self.assertEqual(cursor.execute.call_count, 1)
+
     def test_expired_or_used_token_cannot_change_password(self):
         cursor = MagicMock()
         cursor.fetchone.return_value = None

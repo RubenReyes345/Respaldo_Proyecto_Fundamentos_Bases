@@ -25,6 +25,8 @@ Para consultar qué se añadió recientemente al esquema y qué deben considerar
 - **`institucion` 1:N `oportunidad`** como institución de destino, y **`institucion` 1:N `intercambio`** como universidad de origen del convenio.
 - **`administrador_universidad` 1:N `oportunidad`**: `id_admin_publicador` identifica quién publicó la oportunidad; es opcional para admitir registros sin publicador asignado.
 - **`estudiante` N:M `oportunidad` mediante `interaccion`**: cada fila guarda el estado y la fecha. Una restricción `UNIQUE` por estudiante/oportunidad deja una sola interacción vigente para esa pareja; actualizarla cambia el estado.
+- **`estudiante` 1:N `documento_estudiante`**: cada archivo privado pertenece a un estudiante y una categoría. Los archivos tienen un límite de 10 MB individual y una cuota de 50 MB total por estudiante.
+- **`interaccion` N:M `documento_estudiante` mediante `interaccion_documento`**: vincula solo los archivos que el estudiante seleccionó para esa postulación. Claves foráneas compuestas garantizan que el documento y la postulación pertenezcan al mismo estudiante.
 - **`oportunidad` 1:N `multimedia_oportunidad`**: guarda imágenes, enlaces de YouTube y PDFs. Un índice único parcial permite como máximo una portada por oportunidad.
 
 ## Integridad y reglas de negocio
@@ -50,6 +52,7 @@ Estas reglas se ejecutan dentro de la transacción PostgreSQL; ante una excepci�
 - [`Script.sql`](./Script.sql) crea el esquema, índices, vista y funciones/triggers. **Es un script de reinicio: elimina las tablas existentes antes de crearlas. No ejecutarlo sobre una base con datos que se quieran conservar.**
 - [`Datos_becas.sql`](./Datos_becas.sql) carga catálogos y datos de demostración. Ejecutarlo después del esquema.
 - [`Migracion_validar_detalle_oportunidad.sql`](./Migracion_validar_detalle_oportunidad.sql) corrige la función de validación de detalles en bases que ejecutaron una versión anterior de `Script.sql`; no elimina ni modifica datos.
+- [`Migracion_documentos_estudiante.sql`](./Migracion_documentos_estudiante.sql) añade la biblioteca privada de documentos y su vínculo a postulaciones en una base existente. Cada archivo admite hasta 10 MB y cada estudiante hasta 50 MB en total.
 - [`Migracion_seguridad_multimedia.sql`](./Migracion_seguridad_multimedia.sql) añade invitaciones, administrador único y cuotas a una base existente sin reiniciar sus tablas. Antes de ejecutarla, resuelve cualquier institución con más de un administrador activo. Después, ejecuta `python actualizar_tamanos_multimedia.py` para contar archivos locales anteriores.
 - [`Migracion_solicitudes_institucion.sql`](./Migracion_solicitudes_institucion.sql) añade superadministradores, solicitudes de instituciones y su auditoría a una base que ya recibió la migración de seguridad/multimedia. Luego, crea la primera cuenta con `python crear_superadmin.py --correo <correo>`.
 - [`Migracion_cierre_instituciones.sql`](./Migracion_cierre_instituciones.sql) añade el estado activo/inactivo y las solicitudes revisadas de cierre institucional. Debe aplicarse después de las migraciones de seguridad/multimedia y de solicitudes de instituciones.

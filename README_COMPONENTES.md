@@ -26,10 +26,12 @@ Para instrucciones de instalación y uso destinadas al equipo, consulta el [Manu
 - [`routes_superadmin.py`](./routes_superadmin.py): solicitudes públicas de incorporación institucional, autenticación privada del superadministrador y revisión/auditoría de documentos.
 - [`crear_superadmin.py`](./crear_superadmin.py): crea una cuenta de superadministrador desde una consola autorizada; no existe registro público para este rol.
 - [`auth_security.py`](./auth_security.py): reglas de contraseña y validación remota de tokens Turnstile.
+- [`student_documents.py`](./student_documents.py): validación de formatos, cuotas y almacenamiento privado de los documentos del estudiante.
+- [`sql_demo.py`](./sql_demo.py) y [`static/sql_demo.js`](./static/sql_demo.js): catálogo de consultas de referencia y bombillas demostrativas en formularios, filtros y acciones SQL de la aplicación.
 - [`multimedia.py`](./multimedia.py): validación de enlaces de YouTube y firmas de archivos.
 - [`manage_invitaciones.py`](./manage_invitaciones.py): emisión por consola de códigos de invitación de un solo uso.
 - [`actualizar_tamanos_multimedia.py`](./actualizar_tamanos_multimedia.py): sincroniza tamaños de archivos locales existentes tras una migración.
-- [`templates/base.html`](./templates/base.html): plantilla compartida, navegación y alertas flash.
+- [`templates/base.html`](./templates/base.html): plantilla compartida, navegación, alertas y pie de página con contacto de soporte.
 - [`templates/inicio.html`](./templates/inicio.html): bienvenida para estudiantes e instituciones; la ruta `/` conduce a los flujos principales.
 - [`static/campus.css`](./static/campus.css) y [`static/campus.js`](./static/campus.js): estilo compartido, animaciones sutiles y transición de entrada a becas/intercambios.
 - [`templates/solicitar_institucion.html`](./templates/solicitar_institucion.html): formulario de incorporación con carta de autorización PDF.
@@ -86,6 +88,8 @@ python crear_superadmin.py --correo responsable@ejemplo.edu
 La herramienta solicita una contraseña de 12 a 128 caracteres sin mostrarla ni guardarla en texto plano. No compartas la contraseña en el código ni en el repositorio.
 
 Finalmente, aplica [`Migracion_cierre_instituciones.sql`](./Migracion_cierre_instituciones.sql) y [`Migracion_recuperacion_contrasena.sql`](./Migracion_recuperacion_contrasena.sql), en ese orden, para habilitar el cierre institucional y la recuperación segura de contraseñas.
+
+Para habilitar los documentos privados de estudiantes en una base existente, ejecuta [`Migracion_documentos_estudiante.sql`](./Migracion_documentos_estudiante.sql) después de que existan las tablas `estudiante` e `interaccion`. El esquema de una base nueva ya incluye estas tablas de documentos.
 
 Para emitir una invitación administrativa desde una consola autorizada:
 

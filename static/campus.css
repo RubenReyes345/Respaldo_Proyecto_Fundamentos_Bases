@@ -21,6 +21,23 @@ body {
     box-shadow: 0 0.35rem 1.25rem rgba(12, 39, 78, 0.16);
 }
 
+.site-footer {
+    border-top: 1px solid #dfe7f1;
+    color: #5e6f84;
+    background: #fff;
+}
+
+.site-footer a {
+    color: var(--campus-blue);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.site-footer a:hover,
+.site-footer a:focus-visible {
+    text-decoration: underline;
+}
+
 .site-navbar .navbar-brand,
 .site-navbar .nav-link {
     transition: color 180ms ease, transform 180ms ease;
@@ -421,6 +438,46 @@ body.page-transitioning .welcome-hero {
 
 body.page-transitioning .page-transition-overlay {
     clip-path: circle(150vmax at var(--transition-origin-x, 50vw) var(--transition-origin-y, 50vh));
+}
+
+.sql-demo {
+    position: relative;
+}
+
+.sql-demo[open] {
+    z-index: 1101;
+}
+
+.sql-demo > summary {
+    list-style: none;
+}
+
+.sql-demo > summary::-webkit-details-marker {
+    display: none;
+}
+
+.sql-demo-panel {
+    position: fixed;
+    z-index: 1102;
+    top: 0;
+    left: 0;
+    width: min(38rem, calc(100vw - 2rem));
+    max-height: min(70vh, calc(100vh - 2rem));
+    overflow-y: auto;
+    color: var(--bs-body-color);
+    background: var(--bs-body-bg);
+    text-align: left;
+}
+
+.sql-demo-query {
+    max-height: 20rem;
+    overflow: auto;
+    padding: 0.75rem;
+    border-radius: 0.5rem;
+    background: #f8f9fa;
+    font-size: 0.8rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
 }
 
 @keyframes welcome-rise {

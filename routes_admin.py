@@ -12,9 +12,11 @@ from flask import (
     Blueprint,
     current_app,
     flash,
+    make_response,
     redirect,
     render_template,
     request,
+    send_file,
     session,
     url_for,
 )
@@ -25,6 +27,12 @@ from werkzeug.utils import secure_filename
 from auth_security import validate_password, verify_turnstile
 from db import get_connection
 from multimedia import extraer_id_youtube, url_embed_youtube, validar_archivo_subido
+from student_documents import (
+    DOCUMENT_CATEGORIES,
+    DOCUMENT_MIME_TYPES,
+    private_document_path,
+)
+from sql_demo import clear_session_preserving_demo
 
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
@@ -277,7 +285,7 @@ def login():
             elif not row["activo"]:
                 flash("Esta cuenta de administrador está desactivada.", "danger")
             else:
-                session.clear()
+                clear_session_preserving_demo()
                 session["id_admin"] = row["id_admin"]
                 flash(f"Bienvenido(a), {row['nombre1']}.", "success")
                 next_url = (request.form.get("next") or request.args.get("next") or "").strip()
@@ -491,7 +499,7 @@ def registro():
                         admin_row = cursor.fetchone()
 
                 if admin_row is not None:
-                    session.clear()
+                    clear_session_preserving_demo()
                     session["id_admin"] = admin_row["id_admin"]
                 if admin_reactivado:
                     flash(
@@ -614,7 +622,43 @@ def panel(admin):
             """,
             (admin["id_admin"],),
         )
-        postulaciones = cursor.fetchall()
+        postulaciones = [dict(post) for post in cursor.fetchall()]
+        postulaciones_por_id = {
+            post["id_interaccion"]: post for post in postulaciones
+        }
+        for post in postulaciones:
+            post["documentos"] = []
+
+        if postulaciones_por_id:
+            cursor.execute(
+                """
+                SELECT ad.id_interaccion, d.id_documento, d.categoria,
+                       d.nombre_original
+                FROM interaccion_documento AS ad
+                JOIN documento_estudiante AS d
+                  ON d.id_documento = ad.id_documento
+                 AND d.id_estudiante = ad.id_estudiante
+                JOIN interaccion AS it
+                  ON it.id_interaccion = ad.id_interaccion
+                 AND it.id_estudiante = ad.id_estudiante
+                JOIN oportunidad AS o
+                  ON o.id_oportunidad = it.id_oportunidad
+                WHERE ad.id_interaccion = ANY(%s)
+                  AND o.id_admin_publicador = %s
+                ORDER BY d.categoria, d.nombre_original
+                """,
+                (list(postulaciones_por_id), admin["id_admin"]),
+            )
+            for document in cursor.fetchall():
+                postulaciones_por_id[document["id_interaccion"]][
+                    "documentos"
+                ].append(
+                    {
+                        "id_documento": document["id_documento"],
+                        "categoria": DOCUMENT_CATEGORIES[document["categoria"]],
+                        "nombre_original": document["nombre_original"],
+                    }
+                )
 
         cursor.execute(
             """
@@ -645,6 +689,7 @@ def panel(admin):
         postulaciones=postulaciones,
         estados_revision=estados_revision,
         solicitud_cierre=solicitud_cierre,
+        documento_categorias=DOCUMENT_CATEGORIES,
     )
 
 
@@ -1349,7 +1394,6 @@ def actualizar_estado_postulacion(admin, id_interaccion: int):
     if not nuevo_estado or nuevo_estado.lower() == "favorito":
         flash("Selecciona un estado de revisión válido.", "warning")
         return redirect(url_for("admin.panel"))
-
     try:
         with _database_cursor() as cursor:
             cursor.execute(
@@ -1388,3 +1432,47 @@ def actualizar_estado_postulacion(admin, id_interaccion: int):
         flash(f"No se pudo cambiar el estado: {_extraer_mensaje_pg(exc)}", "danger")
 
     return redirect(url_for("admin.panel"))
+
+
+@admin_bp.get("/interacciones/<int:id_interaccion>/documentos/<int:id_documento>")
+@_admin_requerido
+def descargar_documento_postulacion(admin, id_interaccion: int, id_documento: int):
+    with _database_cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT d.nombre_original, d.nombre_archivo
+            FROM interaccion_documento AS ad
+            JOIN documento_estudiante AS d
+              ON d.id_documento = ad.id_documento
+             AND d.id_estudiante = ad.id_estudiante
+            JOIN interaccion AS it
+              ON it.id_interaccion = ad.id_interaccion
+             AND it.id_estudiante = ad.id_estudiante
+            JOIN oportunidad AS o
+              ON o.id_oportunidad = it.id_oportunidad
+            WHERE ad.id_interaccion = %s
+              AND d.id_documento = %s
+              AND o.id_admin_publicador = %s
+            """,
+            (id_interaccion, id_documento, admin["id_admin"]),
+        )
+        document = cursor.fetchone()
+    if document is None:
+        return "Documento no encontrado.", 404
+
+    path = private_document_path(document["nombre_archivo"])
+    if path is None or not path.is_file():
+        return "Documento no encontrado.", 404
+
+    extension = document["nombre_archivo"].rsplit(".", 1)[-1]
+    response = make_response(
+        send_file(
+            path,
+            mimetype=DOCUMENT_MIME_TYPES[extension],
+            as_attachment=True,
+            download_name=document["nombre_original"],
+        )
+    )
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    return response

@@ -6,6 +6,7 @@ from psycopg2.extras import RealDictCursor
 
 from db import get_connection
 from multimedia import extraer_id_youtube
+from student_documents import DOCUMENT_CATEGORIES
 
 
 becas_bp = Blueprint("becas", __name__)
@@ -184,11 +185,13 @@ def detalle_oportunidad(id):
                 documentos.append(item)
 
         interaccion_actual = None
+        documentos_estudiante = []
+        documentos_adjuntos = set()
         id_estudiante = session.get("id_estudiante")
         if id_estudiante:
             cursor.execute(
                 """
-                SELECT est.nombre AS estado, inter.fecha_accion
+                SELECT inter.id_interaccion, est.nombre AS estado, inter.fecha_accion
                 FROM interaccion AS inter
                 JOIN estado_interaccion AS est
                   ON est.id_estado = inter.id_estado
@@ -198,6 +201,29 @@ def detalle_oportunidad(id):
                 (id_estudiante, id),
             )
             interaccion_actual = cursor.fetchone()
+            cursor.execute(
+                """
+                SELECT id_documento, categoria, nombre_original, tamano_bytes
+                FROM documento_estudiante
+                WHERE id_estudiante = %s
+                ORDER BY categoria, fecha_subida DESC, id_documento DESC
+                """,
+                (id_estudiante,),
+            )
+            documentos_estudiante = cursor.fetchall()
+            if interaccion_actual is not None:
+                cursor.execute(
+                    """
+                    SELECT id_documento
+                    FROM interaccion_documento
+                    WHERE id_interaccion = %s
+                      AND id_estudiante = %s
+                    """,
+                    (interaccion_actual["id_interaccion"], id_estudiante),
+                )
+                documentos_adjuntos = {
+                    row["id_documento"] for row in cursor.fetchall()
+                }
 
     return render_template(
         "detalle_oportunidad.html",
@@ -206,6 +232,9 @@ def detalle_oportunidad(id):
         galeria=galeria,
         documentos=documentos,
         interaccion_actual=interaccion_actual,
+        documentos_estudiante=documentos_estudiante,
+        documentos_adjuntos=documentos_adjuntos,
+        documento_categorias=DOCUMENT_CATEGORIES,
     )
 
 

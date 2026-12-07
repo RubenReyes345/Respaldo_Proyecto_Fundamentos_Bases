@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='campus.css') }}">
 </head>
 
-<body class="bg-light">
+<body class="bg-light d-flex flex-column min-vh-100">
     <nav class="navbar navbar-expand-lg navbar-dark site-navbar">
         <div class="container">
             <a class="navbar-brand d-flex align-items-center gap-2" href="{{ url_for('inicio') }}">
@@ -85,12 +85,19 @@
                             </a>
                         </li>
                     {% endif %}
+                    {% if modo_demostrativo %}
+                        <li class="nav-item">
+                            <span class="badge text-bg-info ms-lg-2">
+                                <i class="bi bi-lightbulb-fill" aria-hidden="true"></i> Modo demostrativo
+                            </span>
+                        </li>
+                    {% endif %}
                 </ul>
             </div>
         </div>
     </nav>
 
-    <main class="{% block main_classes %}container py-4{% endblock %} page-enter">
+    <main class="{% block main_classes %}container py-4{% endblock %} page-enter flex-grow-1">
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% for category, message in messages %}
                 <div class="alert alert-{{ category }} alert-dismissible fade show"
@@ -107,9 +114,20 @@
         {% block content %}{% endblock %}
     </main>
 
+    <footer class="site-footer mt-auto">
+        <div class="container py-4 d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2">
+            <span>¿Necesitas soporte?</span>
+            <a href="mailto:soporte@campusglobal.edu">soporte@campusglobal.edu</a>
+        </div>
+    </footer>
+
     <div class="page-transition-overlay" aria-hidden="true"></div>
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="{{ url_for('static', filename='campus.js') }}" defer></script>
+    {% if modo_demostrativo %}
+        <script id="sql-demo-catalog" type="application/json">{{ sql_demo_catalog|tojson }}</script>
+        <script src="{{ url_for('static', filename='sql_demo.js') }}" defer></script>
+    {% endif %}
 </body>
 
 </html>

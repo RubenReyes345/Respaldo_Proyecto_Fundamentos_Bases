@@ -138,6 +138,7 @@
                         <th>Estudiante</th>
                         <th>Oportunidad</th>
                         <th>Índice</th>
+                        <th>Documentos adjuntos</th>
                         <th>Estado actual</th>
                         <th>Actualizar estado</th>
                     </tr>
@@ -157,6 +158,24 @@
                                 <div class="small text-secondary">{{ post.tipo_oportunidad }}</div>
                             </td>
                             <td>{{ post.indice_academico }}%</td>
+                            <td>
+                                {% if post.documentos %}
+                                    <ul class="list-unstyled mb-0">
+                                        {% for documento in post.documentos %}
+                                            <li class="small mb-1">
+                                                <span class="text-secondary">{{ documento.categoria }}:</span>
+                                                <a href="{{ url_for('admin.descargar_documento_postulacion',
+                                                    id_interaccion=post.id_interaccion,
+                                                    id_documento=documento.id_documento) }}">
+                                                    {{ documento.nombre_original }}
+                                                </a>
+                                            </li>
+                                        {% endfor %}
+                                    </ul>
+                                {% else %}
+                                    <span class="small text-secondary">Sin documentos adjuntos</span>
+                                {% endif %}
+                            </td>
                             <td>
                                 <span class="badge text-bg-secondary">{{ post.estado_actual }}</span>
                             </td>

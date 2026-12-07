@@ -58,7 +58,8 @@
         <section class="card border-0 shadow-sm" aria-labelledby="registro-heading">
             <div class="card-body p-4">
                 <h2 class="h4 card-title mb-3" id="registro-heading">Registrar nuevo estudiante</h2>
-                <form method="post" action="{{ url_for('estudiante.registro') }}" class="row g-3">
+                <form method="post" enctype="multipart/form-data"
+                      action="{{ url_for('estudiante.registro') }}" class="row g-3">
                     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <div class="col-12 col-md-6">
                         <label class="form-label" for="nombre1">Primer nombre *</label>
@@ -132,6 +133,25 @@
                         <input class="form-control" id="registro-password" type="password" name="password"
                                minlength="8" maxlength="128" autocomplete="new-password" required>
                     </div>
+                    <div class="col-12">
+                        <h3 class="h5 mb-1">Documentos (opcional)</h3>
+                        <p class="form-text mb-2">
+                            Puedes subirlos ahora o agregarlos después desde tu panel.
+                            Se aceptan PDF, JPG, JPEG y PNG; máximo 10 MB por archivo y 50 MB en total.
+                        </p>
+                    </div>
+                    {% for categoria, etiqueta in documento_categorias.items() %}
+                        {% set campo = {
+                            'personales_academicos': 'documentos_personales',
+                            'certificados_cartas': 'documentos_certificados',
+                            'cv_otros': 'documentos_cv'
+                        }[categoria] %}
+                        <div class="col-12">
+                            <label class="form-label" for="{{ campo }}">{{ etiqueta }}</label>
+                            <input class="form-control" id="{{ campo }}" name="{{ campo }}"
+                                   type="file" accept=".pdf,.jpg,.jpeg,.png" multiple>
+                        </div>
+                    {% endfor %}
                     <div class="col-12">
                         {% if turnstile_site_key %}
                             <div class="cf-turnstile" data-sitekey="{{ turnstile_site_key }}" data-action="student_register"></div>
